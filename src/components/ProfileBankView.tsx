@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, ShieldCheck } from 'lucide-react';
 import type { PortalDatabase, User } from '../types';
 import * as db from '../services/db';
 import { formatDateTimeDMY, maskBankAccount } from '../domain/formatters';
@@ -7,7 +7,7 @@ import { formatDateTimeDMY, maskBankAccount } from '../domain/formatters';
 interface ProfileBankViewProps {
   currentUser: User;
   snapshot: PortalDatabase;
-  onDataChanged: () => void;
+  onDataChanged: () => void | Promise<void>;
 }
 
 export function ProfileBankView({
@@ -26,12 +26,14 @@ export function ProfileBankView({
   );
   const [savedMsg, setSavedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const company = snapshot.companies.find((c) => c.id === currentUser.companyId);
   const dept = snapshot.departments.find((d) => d.id === currentUser.departmentId);
 
-  const handleBankUpdate = (e: FormEvent) => {
+  const handleBankUpdate = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSavedMsg('');
     setErrorMsg('');
 
@@ -50,57 +52,24 @@ export function ProfileBankView({
       return;
     }
 
-    const now = new Date().toISOString();
-    const updatedUser: User = {
-      ...currentUser,
-      bankDetailsStatus: 'PENDING_VERIFICATION',
-      pendingBankDetails: {
+    setSaving(true);
+    try {
+      await db.updateOwnBankDetails({
         bankName: bankName.trim(),
         bankAccountHolder: bankAccountHolder.trim(),
         bankAccountNo: bankAccountNo.trim(),
-        requestedAt: now,
-      },
-    };
-
-    db.saveUser(updatedUser);
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'BANK_DETAILS_UPDATED',
-      entityType: 'BANK_DETAILS',
-      entityId: currentUser.id,
-      before: {
-        bankName: currentUser.bankName,
-        bankAccountHolder: currentUser.bankAccountHolder,
-        bankAccountNo: maskBankAccount(currentUser.bankAccountNo),
-      },
-      after: {
-        bankName: bankName.trim(),
-        bankAccountHolder: bankAccountHolder.trim(),
-        bankAccountNo: maskBankAccount(bankAccountNo.trim()),
-        bankDetailsStatus: 'PENDING_VERIFICATION',
-      },
-      comment: 'Employee requested bank detail update — pending CFO Office verification.',
-    });
-
-    const cfoStaff = snapshot.users.filter(
-      (u) => u.status === 'ACTIVE' && u.roles.includes('CFO_OFFICE'),
-    );
-    for (const s of cfoStaff) {
-      db.addNotification({
-        userId: s.id,
-        title: `Bank detail change request — ${currentUser.fullName}`,
-        message: `${currentUser.fullName} updated their bank account to ${bankName.trim()} (${maskBankAccount(bankAccountNo.trim())}). Please verify in CFO Office.`,
-        emailPreviewNote: `Email would be sent to ${s.email}`,
-        entityType: 'USER',
-        entityId: currentUser.id,
       });
+      await onDataChanged();
+      setSavedMsg(
+        'Bank detail change submitted. Status is now Pending Verification until CFO Office approves it.',
+      );
+    } catch (err: unknown) {
+      setErrorMsg(
+        (err as Error)?.message || 'Could not save — check your connection and try again.',
+      );
+    } finally {
+      setSaving(false);
     }
-
-    onDataChanged();
-    setSavedMsg(
-      'Bank detail change submitted. Status is now Pending Verification until CFO Office approves it.',
-    );
   };
 
   return (
@@ -238,8 +207,10 @@ export function ProfileBankView({
 
           <button
             type="submit"
-            className="rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
           >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Submit Bank Account Update
           </button>
         </form>

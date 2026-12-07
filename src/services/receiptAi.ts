@@ -1,4 +1,5 @@
 import type { AIExtractedData } from '../types';
+import { getCurrentIdToken } from './firebaseClient';
 
 export interface ParseReceiptResult {
   data?: AIExtractedData;
@@ -15,9 +16,15 @@ export async function parseReceiptWithAI(params: {
   categories: string[];
 }): Promise<ParseReceiptResult> {
   try {
+    const token = await getCurrentIdToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const response = await fetch('/api/parse-receipt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params),
     });
 
@@ -43,13 +50,4 @@ export async function parseReceiptWithAI(params: {
       error: 'Network error contacting receipt reader. You can still fill in the line manually.',
     };
   }
-}
-
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read selected file'));
-    reader.readAsDataURL(file);
-  });
 }

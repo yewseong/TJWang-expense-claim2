@@ -33,7 +33,8 @@ export interface Company {
   address: string;
   phone: string;
   email: string;
-  logo: string; // data URL or empty string for SVG monogram fallback
+  logo: string; // API path or empty string for SVG monogram fallback
+  logoStoragePath?: string;
   pvPrefix: string;
   bankAccounts: string[]; // paying company bank accounts
 }
@@ -55,7 +56,6 @@ export interface PendingBankDetails {
 export interface User {
   id: string;
   email: string;
-  password: string; // prototype only
   fullName: string;
   icOrStaffNo: string;
   mobile: string;
@@ -108,7 +108,8 @@ export interface Attachment {
   id: string;
   fileName: string;
   mimeType: string;
-  dataUrl: string;
+  storagePath: string;
+  sizeBytes: number;
   uploadedAt: string;
 }
 
@@ -301,6 +302,19 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export interface StoredAttachmentRecord extends Attachment {
+  claimId: string;
+  lineId: string;
+  companyId: string;
+  uploadedByUserId: string;
+}
+
+export interface OrgOptions {
+  companies: Array<Pick<Company, 'id' | 'name' | 'pvPrefix'>>;
+  departments: Array<Pick<Department, 'id' | 'companyId' | 'name'>>;
+  allowedEmailDomains: string[];
+}
+
 export interface PortalDatabase {
   version: number;
   companies: Company[];
@@ -315,4 +329,5 @@ export interface PortalDatabase {
   auditLogs: AuditLogEntry[];
   notifications: AppNotification[];
   currentUserId: string | null;
+  lastSyncedAt?: string;
 }

@@ -19,14 +19,6 @@ import type {
 } from '../types';
 import * as db from '../services/db';
 import {
-  approveClaimStep,
-  cancelPVAndOptionallyReplace,
-  recordPaymentAndIssuePV,
-  rejectClaimStep,
-  returnClaimStep,
-  updateClaimLineGL,
-} from '../services/workflow';
-import {
   getLineOverLimitInfo,
   getOverLimitLines,
   validateClaimOverLimitDecisions,
@@ -56,7 +48,7 @@ import {
 interface FinanceCheckViewProps {
   currentUser: User;
   snapshot: PortalDatabase;
-  onDataChanged: () => void;
+  onDataChanged: () => void | Promise<void>;
   onOpenClaim: (claimId: string) => void;
   onOpenPV: (pvId: string) => void;
 }
@@ -72,6 +64,7 @@ export function FinanceCheckView({
 }: FinanceCheckViewProps) {
   const [tab, setTab] = useState<FinanceTab>('check');
   const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
   // Finance Check state
   const [returnTarget, setReturnTarget] = useState<Claim | null>(null);
@@ -194,46 +187,50 @@ export function FinanceCheckView({
     setPayModalOpen(true);
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
+    if (busy) return;
     if (!payRef.trim()) {
       setPayError('Please enter a bank reference, DuitNow ID, or cheque number.');
       return;
     }
+    setBusy(true);
+    setPayError('');
     try {
-      const pv = recordPaymentAndIssuePV({
+      const pv = await db.recordPaymentAndIssuePV({
         claimIds: selectedPayClaimIds,
         paidDate: payDate,
         paymentMethod: payMethod,
         paymentReference: payRef.trim(),
         payingBankAccount: payingBank,
-        actor: currentUser,
       });
       setPayModalOpen(false);
       setSelectedPayClaimIds([]);
-      onDataChanged();
+      await onDataChanged();
       setNotice(`Payment recorded and Payment Voucher ${pv.pvNo} issued.`);
       onOpenPV(pv.id);
     } catch (err: unknown) {
       setPayError((err as Error)?.message || 'Failed to record payment.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleConfirmCancelPV = () => {
-    if (!cancelPvTarget || !cancelReason.trim()) return;
+  const handleConfirmCancelPV = async () => {
+    if (busy || !cancelPvTarget || !cancelReason.trim()) return;
     setCancelError('');
+    setBusy(true);
     try {
-      const res = cancelPVAndOptionallyReplace({
+      const res = await db.cancelPVAndOptionallyReplace({
         pvId: cancelPvTarget.id,
         reason: cancelReason.trim(),
         issueReplacement,
         paymentMethod: repMethod,
         paymentReference: repRef.trim() || `${cancelPvTarget.paymentReference}-REV`,
-        actor: currentUser,
       });
       setCancelPvTarget(null);
       setCancelReason('');
       setRepRef('');
-      onDataChanged();
+      await onDataChanged();
       if (res.replacementPv) {
         setNotice(
           `Cancelled ${res.cancelledPv.pvNo} and issued replacement ${res.replacementPv.pvNo}.`,
@@ -243,108 +240,60 @@ export function FinanceCheckView({
       }
     } catch (err: unknown) {
       setCancelError((err as Error)?.message || 'Unable to cancel Payment Voucher.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleAddGL = () => {
-    if (!newGlCode.trim() || !newGlName.trim()) return;
-    const acc: GLAccount = {
-      id: db.uid(`gl-${glCompanyId}`),
-      companyId: glCompanyId,
-      code: newGlCode.trim(),
-      name: newGlName.trim(),
-      active: true,
-    };
-    db.saveGLAccount(acc);
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'GL_ACCOUNT_CREATED',
-      entityType: 'GL_ACCOUNT',
-      entityId: acc.id,
-      after: acc,
-      comment: `Added GL ${acc.code} ${acc.name} for ${getCompany(glCompanyId)?.name}.`,
-    });
-    setNewGlCode('');
-    setNewGlName('');
-    onDataChanged();
-    setNotice(`Added GL account ${acc.code} — ${acc.name}.`);
+  const handleAddGL = async () => {
+    if (busy || !newGlCode.trim() || !newGlName.trim()) return;
+    setBusy(true);
+    try {
+      const acc = await db.adminCreateGLAccount({
+        companyId: glCompanyId,
+        code: newGlCode.trim(),
+        name: newGlName.trim(),
+      });
+      setNewGlCode('');
+      setNewGlName('');
+      await onDataChanged();
+      setNotice(`Added GL account ${acc.code} — ${acc.name}.`);
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to add GL account.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleToggleGLActive = (acc: GLAccount) => {
-    const next = { ...acc, active: !acc.active };
-    db.saveGLAccount(next);
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'GL_ACCOUNT_UPDATED',
-      entityType: 'GL_ACCOUNT',
-      entityId: acc.id,
-      before: { active: acc.active },
-      after: { active: next.active },
-    });
-    onDataChanged();
+  const handleToggleGLActive = async (acc: GLAccount) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await db.adminToggleGLAccount(acc.id);
+      await onDataChanged();
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to update GL account.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleVerifyBankChange = (targetUser: User, approve: boolean) => {
-    if (!targetUser.pendingBankDetails) return;
-    const oldBank = {
-      bankName: targetUser.bankName,
-      bankAccountHolder: targetUser.bankAccountHolder,
-      bankAccountNo: maskBankAccount(targetUser.bankAccountNo),
-    };
-    const nextUser: User = approve
-      ? {
-          ...targetUser,
-          bankName: targetUser.pendingBankDetails.bankName,
-          bankAccountHolder: targetUser.pendingBankDetails.bankAccountHolder,
-          bankAccountNo: targetUser.pendingBankDetails.bankAccountNo,
-          bankDetailsStatus: 'VERIFIED',
-          pendingBankDetails: null,
-        }
-      : {
-          ...targetUser,
-          bankDetailsStatus: 'VERIFIED',
-          pendingBankDetails: null,
-        };
-
-    db.saveUser(nextUser);
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: approve ? 'BANK_DETAILS_VERIFIED' : 'BANK_DETAILS_REJECTED',
-      entityType: 'BANK_DETAILS',
-      entityId: targetUser.id,
-      before: oldBank,
-      after: approve
-        ? {
-            bankName: nextUser.bankName,
-            bankAccountHolder: nextUser.bankAccountHolder,
-            bankAccountNo: maskBankAccount(nextUser.bankAccountNo),
-          }
-        : { keptOriginal: true },
-      comment: approve
-        ? 'CFO Office verified new bank details.'
-        : 'CFO Office rejected requested bank detail change.',
-    });
-
-    db.addNotification({
-      userId: targetUser.id,
-      title: approve ? 'Bank details verified' : 'Bank detail change declined',
-      message: approve
-        ? `CFO Office verified your updated bank account (${nextUser.bankName} ${maskBankAccount(nextUser.bankAccountNo)}).`
-        : 'CFO Office declined your bank detail change request. Please contact finance.',
-      emailPreviewNote: `Email would be sent to ${targetUser.email}`,
-      entityType: 'USER',
-      entityId: targetUser.id,
-    });
-
-    onDataChanged();
-    setNotice(
-      approve
-        ? `Verified bank account update for ${targetUser.fullName}.`
-        : `Declined bank account update for ${targetUser.fullName}.`,
-    );
+  const handleVerifyBankChange = async (targetUser: User, approve: boolean) => {
+    if (busy || !targetUser.pendingBankDetails) return;
+    setBusy(true);
+    try {
+      await db.verifyBankDetails(targetUser.id, approve);
+      await onDataChanged();
+      setNotice(
+        approve
+          ? `Verified bank account update for ${targetUser.fullName}.`
+          : `Declined bank account update for ${targetUser.fullName}.`,
+      );
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to verify bank detail change.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const companyGLs = snapshot.glAccounts.filter((g) => g.companyId === glCompanyId);
@@ -568,16 +517,14 @@ export function FinanceCheckView({
                                 GL Account ({comp?.pvPrefix}) — changes are logged automatically
                               </label>
                               <select
+                                disabled={busy}
                                 value={line.glAccountId}
-                                onChange={(e) => {
+                                onChange={async (e) => {
+                                  const nextGl = e.target.value;
+                                  setBusy(true);
                                   try {
-                                    updateClaimLineGL(
-                                      claim.id,
-                                      line.id,
-                                      e.target.value,
-                                      currentUser,
-                                    );
-                                    onDataChanged();
+                                    await db.updateClaimLineGL(claim.id, line.id, nextGl);
+                                    await onDataChanged();
                                     setNotice(
                                       `Updated GL account on ${claim.claimNo} (logged to audit trail).`,
                                     );
@@ -585,9 +532,11 @@ export function FinanceCheckView({
                                     setNotice(
                                       (err as Error)?.message || 'Unable to update GL account.',
                                     );
+                                  } finally {
+                                    setBusy(false);
                                   }
                                 }}
-                                className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono"
+                                className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono disabled:opacity-50"
                               >
                                 {compGLs.map((g) => (
                                   <option key={g.id} value={g.id}>
@@ -906,17 +855,28 @@ export function FinanceCheckView({
                         {cat.name}
                       </label>
                       <select
+                        disabled={busy}
                         value={mapped?.glAccountId || ''}
-                        onChange={(e) => {
-                          db.saveCategoryGLMapping({
-                            companyId: glCompanyId,
-                            categoryId: cat.id,
-                            glAccountId: e.target.value,
-                          });
-                          onDataChanged();
-                          setNotice(`Updated default GL mapping for ${cat.name}.`);
+                        onChange={async (e) => {
+                          const glAccountId = e.target.value;
+                          setBusy(true);
+                          try {
+                            await db.adminSaveCategoryGLMapping({
+                              companyId: glCompanyId,
+                              categoryId: cat.id,
+                              glAccountId,
+                            });
+                            await onDataChanged();
+                            setNotice(`Updated default GL mapping for ${cat.name}.`);
+                          } catch (err: unknown) {
+                            setNotice(
+                              (err as Error)?.message || 'Unable to update default GL mapping.',
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
-                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono disabled:opacity-50"
                       >
                         {companyGLs
                           .filter((g) => g.active)
@@ -1027,21 +987,22 @@ export function FinanceCheckView({
         confirmLabel="Approve to Group CFO"
         optionalComment
         reasonLabel="Finance check note (optional)"
-        onConfirm={(comment) => {
-          if (approveTarget) {
+        onConfirm={async (comment) => {
+          if (approveTarget && !busy) {
+            setBusy(true);
             try {
-              approveClaimStep(
+              await db.approveClaimStep(
                 approveTarget.id,
-                currentUser,
                 comment,
                 getDecisionsForClaim(approveTarget),
               );
               setNotice(`Moved ${approveTarget.claimNo} to Group CFO approval queue.`);
-              onDataChanged();
+              await onDataChanged();
             } catch (err: unknown) {
               setNotice((err as Error)?.message || 'Unable to approve Finance Check.');
             } finally {
               setApproveTarget(null);
+              setBusy(false);
             }
           }
         }}
@@ -1056,16 +1017,18 @@ export function FinanceCheckView({
         variant="amber"
         requireReason
         reasonLabel="Correction required"
-        onConfirm={(comment) => {
-          if (returnTarget) {
+        onConfirm={async (comment) => {
+          if (returnTarget && !busy) {
+            setBusy(true);
             try {
-              returnClaimStep(returnTarget.id, currentUser, comment);
+              await db.returnClaimStep(returnTarget.id, comment);
               setNotice(`Returned ${returnTarget.claimNo} to employee.`);
-              onDataChanged();
+              await onDataChanged();
             } catch (err: unknown) {
               setNotice((err as Error)?.message || 'Unable to return claim.');
             } finally {
               setReturnTarget(null);
+              setBusy(false);
             }
           }
         }}
@@ -1080,16 +1043,18 @@ export function FinanceCheckView({
         variant="danger"
         requireReason
         reasonLabel="Rejection reason"
-        onConfirm={(comment) => {
-          if (rejectTarget) {
+        onConfirm={async (comment) => {
+          if (rejectTarget && !busy) {
+            setBusy(true);
             try {
-              rejectClaimStep(rejectTarget.id, currentUser, comment);
+              await db.rejectClaimStep(rejectTarget.id, comment);
               setNotice(`Rejected ${rejectTarget.claimNo}.`);
-              onDataChanged();
+              await onDataChanged();
             } catch (err: unknown) {
               setNotice((err as Error)?.message || 'Unable to reject claim.');
             } finally {
               setRejectTarget(null);
+              setBusy(false);
             }
           }
         }}
@@ -1204,10 +1169,11 @@ export function FinanceCheckView({
               </button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={handleConfirmPayment}
-                className="rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+                className="rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
               >
-                Confirm Payment &amp; Generate PV
+                {busy ? 'Saving...' : 'Confirm Payment & Generate PV'}
               </button>
             </div>
           </div>
@@ -1298,11 +1264,11 @@ export function FinanceCheckView({
               </button>
               <button
                 type="button"
-                disabled={!cancelReason.trim()}
+                disabled={busy || !cancelReason.trim()}
                 onClick={handleConfirmCancelPV}
                 className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-40"
               >
-                Confirm Cancel PV
+                {busy ? 'Cancelling...' : 'Confirm Cancel PV'}
               </button>
             </div>
           </div>

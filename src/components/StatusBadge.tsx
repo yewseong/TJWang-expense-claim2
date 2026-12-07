@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import type { ClaimStatus, Company, LineFlag } from '../types';
+import { useAuthenticatedObjectUrl } from './AuthenticatedMedia';
 
 export const STATUS_CONFIG: Record<
   ClaimStatus,
@@ -122,11 +123,16 @@ export function CompanyLogo({
   company: Company | undefined;
   size?: number;
 }) {
-  if (company?.logo) {
+  const logoPath = company?.logo || '';
+  const needsAuthFetch = logoPath.startsWith('/api/');
+  const { objectUrl } = useAuthenticatedObjectUrl(needsAuthFetch ? logoPath : null);
+  const resolvedSrc = needsAuthFetch ? objectUrl : logoPath;
+
+  if (resolvedSrc) {
     return (
       <img
-        src={company.logo}
-        alt={`${company.name} logo`}
+        src={resolvedSrc}
+        alt={`${company?.name || 'Wang Group'} logo`}
         referrerPolicy="no-referrer"
         style={{ width: size, height: size }}
         className="object-contain rounded border border-slate-200 bg-white p-1 shrink-0"

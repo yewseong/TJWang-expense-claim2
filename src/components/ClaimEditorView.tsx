@@ -12,14 +12,15 @@ import {
 } from 'lucide-react';
 import type {
   AIConfidence,
+  CategoryGLMapping,
   Claim,
   ClaimLine,
+  GLAccount,
   PortalDatabase,
   User,
 } from '../types';
 import * as db from '../services/db';
-import { parseReceiptWithAI, readFileAsDataUrl } from '../services/receiptAi';
-import { saveOrSubmitClaim } from '../services/workflow';
+import { compressReceiptImage } from '../services/imageCompression';
 import { evaluateLineFlags, recomputeClaimTotals } from '../domain/checks';
 import { getLineOverLimitInfo, getOverLimitLines } from '../domain/approvedAmounts';
 import { currentMonthISO, formatRM, todayISO } from '../domain/formatters';
@@ -32,12 +33,22 @@ interface ClaimEditorViewProps {
   currentUser: User;
   snapshot: PortalDatabase;
   existingClaim?: Claim;
-  onSaved: (claim: Claim) => void;
+  onSaved: (claim: Claim) => void | Promise<void>;
   onCancel: () => void;
 }
 
-function createEmptyLine(companyId: string, defaultCategoryId: string): ClaimLine {
-  const defaultGlId = db.getDefaultGLForCategory(companyId, defaultCategoryId);
+function createEmptyLine(
+  mappings: CategoryGLMapping[],
+  glAccounts: GLAccount[],
+  companyId: string,
+  defaultCategoryId: string,
+): ClaimLine {
+  const defaultGlId = db.getDefaultGLForCategory(
+    mappings,
+    glAccounts,
+    companyId,
+    defaultCategoryId,
+  );
   return {
     id: db.uid('ln'),
     receiptDate: todayISO(),
@@ -78,6 +89,7 @@ export function ClaimEditorView({
   const defaultCatId =
     mealsCategory?.id || nonMileageCategories[0]?.id || activeCategories[0]?.id || 'cat-meals';
 
+  const [draftClaimId] = useState(() => existingClaim?.id || db.uid('clm'));
   const [title, setTitle] = useState(
     existingClaim?.title || `${currentMonthISO()} Staff Expense Claim`,
   );
@@ -87,7 +99,14 @@ export function ClaimEditorView({
   const [lines, setLines] = useState<ClaimLine[]>(() =>
     existingClaim && existingClaim.lines.length > 0
       ? existingClaim.lines.map((l) => ({ ...l, attachments: [...l.attachments] }))
-      : [createEmptyLine(currentUser.companyId, defaultCatId)],
+      : [
+          createEmptyLine(
+            snapshot.categoryGlMappings,
+            snapshot.glAccounts,
+            currentUser.companyId,
+            defaultCatId,
+          ),
+        ],
   );
 
   // Track AI scanning state & errors per lineId
@@ -96,9 +115,10 @@ export function ClaimEditorView({
     Record<string, { type: 'error' | 'unreadable' | 'success'; text: string }>
   >({});
   const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [confirmOverLimitOpen, setConfirmOverLimitOpen] = useState(false);
 
-  const claimIdForCheck = existingClaim?.id || 'draft-temp';
+  const claimIdForCheck = existingClaim?.id || draftClaimId;
 
   const evaluatedLines = useMemo(() => {
     return lines.map((line) => ({
@@ -145,7 +165,12 @@ export function ClaimEditorView({
 
   const handleCategoryChange = (lineId: string, newCatId: string) => {
     const cat = snapshot.categories.find((c) => c.id === newCatId);
-    const defaultGl = db.getDefaultGLForCategory(currentUser.companyId, newCatId);
+    const defaultGl = db.getDefaultGLForCategory(
+      snapshot.categoryGlMappings,
+      snapshot.glAccounts,
+      currentUser.companyId,
+      newCatId,
+    );
     const rate = snapshot.settings.mileageRatePerKm;
 
     setLines((prev) =>
@@ -192,59 +217,51 @@ export function ClaimEditorView({
   const handleFileUpload = async (lineId: string, file: File | null) => {
     if (!file) return;
     setFormError('');
+    setScanningLineIds((prev) => ({ ...prev, [lineId]: true }));
+    setAiMessages((prev) => {
+      const copy = { ...prev };
+      delete copy[lineId];
+      return copy;
+    });
 
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const newAttachment = {
-        id: db.uid('att'),
-        fileName: file.name,
-        mimeType: file.type || 'image/jpeg',
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-      };
+      const compressedFile = await compressReceiptImage(file);
+      const uploadRes = await db.uploadClaimAttachment({
+        claimId: draftClaimId,
+        lineId,
+        file: compressedFile,
+        parseAi: true,
+        categories: activeCategories.map((c) => c.name),
+      });
 
       setLines((prev) =>
         prev.map((l) =>
           l.id === lineId
             ? {
                 ...l,
-                attachments: [...l.attachments, newAttachment],
+                attachments: [...l.attachments, uploadRes.attachment],
                 noReceipt: false,
               }
             : l,
         ),
       );
 
-      // Call Gemini Flash server endpoint
-      setScanningLineIds((prev) => ({ ...prev, [lineId]: true }));
-      setAiMessages((prev) => {
-        const copy = { ...prev };
-        delete copy[lineId];
-        return copy;
-      });
-
-      const result = await parseReceiptWithAI({
-        base64Data: dataUrl,
-        mimeType: file.type || 'image/jpeg',
-        categories: activeCategories.map((c) => c.name),
-      });
-
       setScanningLineIds((prev) => ({ ...prev, [lineId]: false }));
 
-      if (result.error || !result.data) {
+      if (uploadRes.aiError || !uploadRes.aiData) {
         setAiMessages((prev) => ({
           ...prev,
           [lineId]: {
             type: 'error',
             text:
-              result.error ||
-              'Could not extract receipt automatically. Please fill in the fields manually.',
+              uploadRes.aiError ||
+              'Receipt uploaded. Could not extract receipt automatically — please fill in the fields manually.',
           },
         }));
         return;
       }
 
-      const ai = result.data;
+      const ai = uploadRes.aiData;
       if (!ai.isReadable) {
         setAiMessages((prev) => ({
           ...prev,
@@ -267,7 +284,12 @@ export function ClaimEditorView({
       );
       const catId = matchedCat?.id;
       const mappedGl = catId
-        ? db.getDefaultGLForCategory(currentUser.companyId, catId)
+        ? db.getDefaultGLForCategory(
+            snapshot.categoryGlMappings,
+            snapshot.glAccounts,
+            currentUser.companyId,
+            catId,
+          )
         : undefined;
 
       setLines((prev) =>
@@ -300,16 +322,18 @@ export function ClaimEditorView({
         ...prev,
         [lineId]: {
           type: 'success',
-          text: 'Receipt scanned by Gemini Flash. Fields below 80% confidence are highlighted in amber — please review and confirm.',
+          text: 'Receipt uploaded and scanned by Gemini Flash. Fields below 80% confidence are highlighted in amber — please review and confirm.',
         },
       }));
-    } catch {
+    } catch (err: unknown) {
       setScanningLineIds((prev) => ({ ...prev, [lineId]: false }));
       setAiMessages((prev) => ({
         ...prev,
         [lineId]: {
           type: 'error',
-          text: 'Failed to process file. Please fill in the expense line manually.',
+          text:
+            (err as Error)?.message ||
+            'Failed to upload receipt. Please check your connection and try again.',
         },
       }));
     }
@@ -326,7 +350,15 @@ export function ClaimEditorView({
   };
 
   const addLine = () => {
-    setLines((prev) => [...prev, createEmptyLine(currentUser.companyId, defaultCatId)]);
+    setLines((prev) => [
+      ...prev,
+      createEmptyLine(
+        snapshot.categoryGlMappings,
+        snapshot.glAccounts,
+        currentUser.companyId,
+        defaultCatId,
+      ),
+    ]);
   };
 
   const removeLine = (lineId: string) => {
@@ -363,19 +395,24 @@ export function ClaimEditorView({
     [evaluatedLines, snapshot.categories],
   );
 
-  const performSave = (submit: boolean) => {
+  const performSave = async (submit: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    setFormError('');
     try {
-      const saved = saveOrSubmitClaim({
+      const saved = await db.saveOrSubmitClaim({
         existingClaimId: existingClaim?.id,
-        employee: currentUser,
+        draftClaimId,
         title,
         claimMonth,
         lines: evaluatedLines,
         submit,
       });
-      onSaved(saved);
+      await onSaved(saved);
     } catch (err: unknown) {
-      setFormError((err as Error)?.message || 'Unable to save or submit claim.');
+      setFormError((err as Error)?.message || 'Could not save — check your connection and try again.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -393,8 +430,10 @@ export function ClaimEditorView({
       }
     }
 
-    performSave(submit);
+    void performSave(submit);
   };
+
+  const anyUploading = Object.values(scanningLineIds).some(Boolean);
 
   const lowConfidence = (conf: AIConfidence | null | undefined, key: keyof AIConfidence) => {
     if (!conf) return false;
@@ -1040,24 +1079,32 @@ export function ClaimEditorView({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            disabled={saving}
             onClick={onCancel}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
+            disabled={saving || anyUploading}
             onClick={() => handleSave(false)}
-            className="rounded-md border border-teal-800 bg-white px-4 py-2.5 text-sm font-semibold text-teal-900 hover:bg-teal-50"
+            className="inline-flex items-center gap-2 rounded-md border border-teal-800 bg-white px-4 py-2.5 text-sm font-semibold text-teal-900 hover:bg-teal-50 disabled:opacity-50"
           >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Save Draft
           </button>
           <button
             type="button"
+            disabled={saving || anyUploading}
             onClick={() => handleSave(true)}
-            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
+            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
           >
-            <CheckCircle2 className="h-4 w-4" />
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
             {isReturnedEdit ? 'Resubmit Claim' : 'Submit Claim'}
           </button>
         </div>
@@ -1076,7 +1123,7 @@ export function ClaimEditorView({
         variant="amber"
         onConfirm={() => {
           setConfirmOverLimitOpen(false);
-          performSave(true);
+          void performSave(true);
         }}
         onClose={() => setConfirmOverLimitOpen(false)}
       />

@@ -1,6 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, ServerCrash } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import type { AppNotification, PortalDatabase, User } from './types';
 import * as db from './services/db';
+import {
+  getMissingClientFirebaseVars,
+  isFirebaseClientConfigured,
+  signOutClient,
+  subscribeAuthState,
+} from './services/firebaseClient';
 import {
   canAccessAdmin,
   canAccessGroupCfoQueue,
@@ -22,6 +30,7 @@ import { PaymentVoucherView } from './components/PaymentVoucherView';
 import { ReportsView } from './components/ReportsView';
 import { AdminView } from './components/AdminView';
 import { ProfileBankView } from './components/ProfileBankView';
+import { DesktopModeBanner } from './components/PwaBanners';
 
 type OverlayView =
   | null
@@ -29,37 +38,194 @@ type OverlayView =
   | { type: 'claim_edit'; claimId: string }
   | { type: 'pv_view'; pvId: string };
 
+interface GateAuthState {
+  signedIn: boolean;
+  email: string;
+  emailVerified: boolean;
+  user: User | null;
+}
+
+const SYNC_INTERVAL_MS = 15000;
+
 export default function App() {
-  const [snapshot, setSnapshot] = useState<PortalDatabase>(() => db.getDatabaseSnapshot());
+  const [healthChecked, setHealthChecked] = useState(false);
+  const [serverConfigError, setServerConfigError] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [gateAuth, setGateAuth] = useState<GateAuthState>({
+    signedIn: false,
+    email: '',
+    emailVerified: false,
+    user: null,
+  });
+
+  const [snapshot, setSnapshot] = useState<PortalDatabase | null>(null);
+  const [initialMeChecked, setInitialMeChecked] = useState(false);
+  const [loadingPortal, setLoadingPortal] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [overlay, setOverlay] = useState<OverlayView>(null);
+  const landedUidRef = useRef<string | null>(null);
 
-  const refreshData = () => {
-    setSnapshot({ ...db.getDatabaseSnapshot() });
-  };
+  const clientMissingVars = getMissingClientFirebaseVars();
+  const clientConfigured = isFirebaseClientConfigured();
+
+  // Check server Firebase status on startup
+  useEffect(() => {
+    let active = true;
+    db.checkHealth()
+      .then((h) => {
+        if (!active) return;
+        setServerConfigError(h.firebaseConfigured ? null : h.error || 'Server Firebase config missing.');
+      })
+      .catch(() => {
+        if (!active) return;
+        setServerConfigError(null);
+      })
+      .finally(() => {
+        if (active) setHealthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Subscribe to Firebase Web Auth state
+  useEffect(() => {
+    if (!clientConfigured) {
+      setAuthReady(true);
+      return;
+    }
+    const unsub = subscribeAuthState((fbUser) => {
+      setFirebaseUser(fbUser);
+      setAuthReady(true);
+      if (!fbUser) {
+        landedUidRef.current = null;
+        setSnapshot(null);
+        setGateAuth({
+          signedIn: false,
+          email: '',
+          emailVerified: false,
+          user: null,
+        });
+      }
+    });
+    return unsub;
+  }, [clientConfigured]);
+
+  const loadAccountAndBootstrap = useCallback(
+    async (fbUser: FirebaseUser | null, silent = false) => {
+      if (!fbUser) {
+        setSnapshot(null);
+        setGateAuth({
+          signedIn: false,
+          email: '',
+          emailVerified: false,
+          user: null,
+        });
+        return;
+      }
+
+      if (!silent) {
+        setLoadingPortal(true);
+      } else {
+        setSyncing(true);
+      }
+      setSyncError(null);
+
+      try {
+        const me = await db.getMe();
+        setGateAuth({
+          signedIn: true,
+          email: me.auth.email || fbUser.email || '',
+          emailVerified: me.auth.emailVerified,
+          user: me.user,
+        });
+
+        if (me.auth.emailVerified && me.user?.status === 'ACTIVE') {
+          const data = await db.getBootstrap();
+          setSnapshot(data);
+
+          if (landedUidRef.current !== me.user.id) {
+            landedUidRef.current = me.user.id;
+            setOverlay(null);
+            if (me.user.roles.includes('GROUP_CFO')) {
+              setActiveSection('group_cfo');
+            } else {
+              setActiveSection('dashboard');
+            }
+          }
+        } else {
+          setSnapshot(null);
+        }
+      } catch (err: unknown) {
+        setSyncError((err as Error)?.message || 'Unable to sync portal data.');
+      } finally {
+        setInitialMeChecked(true);
+        setLoadingPortal(false);
+        setSyncing(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!authReady) return;
+    void loadAccountAndBootstrap(firebaseUser, false);
+  }, [authReady, firebaseUser, loadAccountAndBootstrap]);
+
+  const refreshData = useCallback(async () => {
+    if (!firebaseUser) return;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const data = await db.getBootstrap();
+      setSnapshot(data);
+    } catch (err: unknown) {
+      setSyncError((err as Error)?.message || 'Unable to refresh data.');
+    } finally {
+      setSyncing(false);
+    }
+  }, [firebaseUser]);
+
+  // Live sync: refresh on focus, tab visibility restore, and every 15s while visible
+  useEffect(() => {
+    if (!snapshot || !firebaseUser) return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshData();
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshData();
+      }
+    }, SYNC_INTERVAL_MS);
+
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.clearInterval(intervalId);
+    };
+  }, [snapshot, firebaseUser, refreshData]);
 
   const currentUser: User | null = useMemo(() => {
-    if (!snapshot.currentUserId) return null;
+    if (!snapshot || !snapshot.currentUserId) return null;
     return snapshot.users.find((u) => u.id === snapshot.currentUserId) || null;
   }, [snapshot]);
 
-  const handleLogin = (user: User) => {
-    db.setCurrentUserId(user.id);
-    setOverlay(null);
-    // Land Group CFO directly on their dedicated senior-friendly approval queue if claims await
-    if (user.roles.includes('GROUP_CFO')) {
-      setActiveSection('group_cfo');
-    } else {
-      setActiveSection('dashboard');
-    }
-    refreshData();
-  };
-
-  const handleLogout = () => {
-    db.setCurrentUserId(null);
+  const handleLogout = async () => {
+    landedUidRef.current = null;
     setOverlay(null);
     setActiveSection('dashboard');
-    refreshData();
+    setSnapshot(null);
+    await signOutClient();
   };
 
   const handleNavigate = (section: NavSection) => {
@@ -68,17 +234,17 @@ export default function App() {
   };
 
   const visibleClaims = useMemo(
-    () => filterVisibleClaims(currentUser, snapshot.claims),
-    [currentUser, snapshot.claims],
+    () => (snapshot ? filterVisibleClaims(currentUser, snapshot.claims) : []),
+    [currentUser, snapshot],
   );
 
   const userNotifications = useMemo(() => {
-    if (!currentUser) return [];
+    if (!currentUser || !snapshot) return [];
     return snapshot.notifications.filter((n) => n.userId === currentUser.id);
-  }, [currentUser, snapshot.notifications]);
+  }, [currentUser, snapshot]);
 
   const counts = useMemo(() => {
-    if (!currentUser) {
+    if (!currentUser || !snapshot) {
       return { approvalsWaiting: 0, financeWaiting: 0, cfoWaiting: 0, pendingSignups: 0 };
     }
     const approvalsWaiting = visibleClaims.filter(
@@ -106,13 +272,73 @@ export default function App() {
     return { approvalsWaiting, financeWaiting, cfoWaiting, pendingSignups };
   }, [currentUser, visibleClaims, snapshot]);
 
-  if (!currentUser) {
+  if (!healthChecked || !authReady) {
     return (
-      <AuthScreen
-        snapshot={snapshot}
-        onLogin={handleLogin}
-        onDataChanged={refreshData}
-      />
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
+          <Loader2 className="h-5 w-5 animate-spin text-teal-800" />
+          <span>Connecting to Wang Group Staff Claims Portal...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (serverConfigError || !clientConfigured) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-lg w-full rounded-lg border border-amber-300 bg-white p-6 sm:p-8 shadow-sm space-y-4">
+          <div className="flex items-center gap-3 text-amber-800">
+            <ServerCrash className="h-6 w-6 shrink-0" />
+            <h1 className="text-lg font-bold text-slate-900">
+              Backend Configuration Required
+            </h1>
+          </div>
+          <p className="text-sm text-slate-700 leading-relaxed">
+            The portal is running, but Firebase environment variables are not configured yet.
+          </p>
+          {serverConfigError && (
+            <div className="rounded border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+              <strong>Server:</strong> {serverConfigError}
+            </div>
+          )}
+          {!clientConfigured && (
+            <div className="rounded border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+              <strong>Browser Auth:</strong> Set{' '}
+              <span className="font-mono">{clientMissingVars.join(', ')}</span> in your environment.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (
+    !snapshot &&
+    ((!initialMeChecked && firebaseUser) ||
+      (loadingPortal &&
+        gateAuth.signedIn &&
+        gateAuth.emailVerified &&
+        gateAuth.user?.status === 'ACTIVE'))
+  ) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
+          <Loader2 className="h-5 w-5 animate-spin text-teal-800" />
+          <span>Loading your workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!snapshot || !currentUser) {
+    return (
+      <>
+        <DesktopModeBanner />
+        <AuthScreen
+          authState={gateAuth}
+          onAuthRefresh={() => loadAccountAndBootstrap(firebaseUser, false)}
+        />
+      </>
     );
   }
 
@@ -173,8 +399,8 @@ export default function App() {
             currentUser={currentUser}
             snapshot={snapshot}
             existingClaim={existing}
-            onSaved={(saved) => {
-              refreshData();
+            onSaved={async (saved) => {
+              await refreshData();
               setOverlay({ type: 'claim_detail', claimId: saved.id });
             }}
             onCancel={() => setOverlay(null)}
@@ -218,8 +444,8 @@ export default function App() {
           <ClaimEditorView
             currentUser={currentUser}
             snapshot={snapshot}
-            onSaved={(saved) => {
-              refreshData();
+            onSaved={async (saved) => {
+              await refreshData();
               setActiveSection('my_claims');
               setOverlay({ type: 'claim_detail', claimId: saved.id });
             }}
@@ -313,11 +539,6 @@ export default function App() {
             currentUser={currentUser}
             snapshot={snapshot}
             onDataChanged={refreshData}
-            onResetComplete={() => {
-              setOverlay(null);
-              setActiveSection('dashboard');
-              refreshData();
-            }}
           />
         );
 
@@ -336,26 +557,52 @@ export default function App() {
   };
 
   return (
-    <AppShell
-      currentUser={currentUser}
-      company={currentCompany}
-      claims={snapshot.claims}
-      activeSection={activeSection}
-      onNavigate={handleNavigate}
-      notifications={userNotifications}
-      onMarkNotificationRead={(id) => {
-        db.markNotificationRead(id);
-        refreshData();
-      }}
-      onMarkAllRead={() => {
-        db.markAllNotificationsRead(currentUser.id);
-        refreshData();
-      }}
-      onOpenNotificationEntity={handleOpenNotificationEntity}
-      onLogout={handleLogout}
-      counts={counts}
-    >
-      {renderMainContent()}
-    </AppShell>
+    <>
+      <DesktopModeBanner />
+      <AppShell
+        currentUser={currentUser}
+        company={currentCompany}
+        claims={snapshot.claims}
+        activeSection={activeSection}
+        onNavigate={handleNavigate}
+        notifications={userNotifications}
+        onMarkNotificationRead={async (id) => {
+          try {
+            await db.markNotificationRead(id);
+            await refreshData();
+          } catch {
+            // ignore non-critical notification read failure
+          }
+        }}
+        onMarkAllRead={async () => {
+          try {
+            await db.markAllNotificationsRead();
+            await refreshData();
+          } catch {
+            // ignore
+          }
+        }}
+        onOpenNotificationEntity={handleOpenNotificationEntity}
+        onLogout={handleLogout}
+        lastSyncedAt={snapshot.lastSyncedAt}
+        syncing={syncing}
+        onManualRefresh={refreshData}
+        counts={counts}
+      >
+        {syncError && (
+          <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 flex items-center justify-between gap-2">
+            <span>{syncError}</span>
+            <button
+              type="button"
+              onClick={refreshData}
+              className="font-semibold text-teal-900 hover:underline shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {renderMainContent()}
+      </AppShell>
+    </>
   );
 }

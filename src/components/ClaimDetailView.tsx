@@ -29,13 +29,7 @@ import {
   canWithdrawClaim,
   isClaimReadOnly,
 } from '../domain/permissions';
-import {
-  approveClaimStep,
-  rejectClaimStep,
-  returnClaimStep,
-  updateClaimLineGL,
-  withdrawClaim,
-} from '../services/workflow';
+import * as db from '../services/db';
 import {
   StatusBadge,
   FlagBadge,
@@ -57,7 +51,7 @@ interface ClaimDetailViewProps {
   onBack: () => void;
   onEdit: (claimId: string) => void;
   onOpenPV: (pvId: string) => void;
-  onDataChanged: () => void;
+  onDataChanged: () => void | Promise<void>;
 }
 
 export function ClaimDetailView({
@@ -74,6 +68,7 @@ export function ClaimDetailView({
     null | 'approve' | 'return' | 'reject' | 'withdraw'
   >(null);
   const [actionMsg, setActionMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const employee = snapshot.users.find((u) => u.id === claim.employeeId);
   const company = snapshot.companies.find((c) => c.id === claim.companyId);
@@ -113,36 +108,44 @@ export function ClaimDetailView({
   const isPartiallyApproved =
     savedApprovedTotal < claim.totalAmount && claim.status !== 'REJECTED';
 
-  const handleConfirmAction = (comment: string) => {
+  const handleConfirmAction = async (comment: string) => {
+    if (busy) return;
+    setBusy(true);
     try {
       if (modalAction === 'approve') {
-        approveClaimStep(claim.id, currentUser, comment, lineDecisions);
+        await db.approveClaimStep(claim.id, comment, lineDecisions);
         setActionMsg('Claim approved and advanced to the next stage.');
       } else if (modalAction === 'return') {
-        returnClaimStep(claim.id, currentUser, comment);
+        await db.returnClaimStep(claim.id, comment);
         setActionMsg('Claim returned to employee for correction.');
       } else if (modalAction === 'reject') {
-        rejectClaimStep(claim.id, currentUser, comment);
+        await db.rejectClaimStep(claim.id, comment);
         setActionMsg('Claim rejected.');
       } else if (modalAction === 'withdraw') {
-        withdrawClaim(claim.id, currentUser, comment);
+        await db.withdrawClaim(claim.id, comment);
         setActionMsg('Claim withdrawn.');
       }
       setModalAction(null);
-      onDataChanged();
+      await onDataChanged();
     } catch (err: unknown) {
       setActionMsg((err as Error)?.message || 'Action could not be completed.');
       setModalAction(null);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleGLChange = (lineId: string, newGlId: string) => {
+  const handleGLChange = async (lineId: string, newGlId: string) => {
+    if (busy) return;
+    setBusy(true);
     try {
-      updateClaimLineGL(claim.id, lineId, newGlId, currentUser);
+      await db.updateClaimLineGL(claim.id, lineId, newGlId);
       setActionMsg('');
-      onDataChanged();
+      await onDataChanged();
     } catch (err: unknown) {
       setActionMsg((err as Error)?.message || 'Unable to update GL account.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -259,23 +262,25 @@ export function ClaimDetailView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => setModalAction('reject')}
-                className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
                 <XCircle className="h-4 w-4" />
                 Reject
               </button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => setModalAction('return')}
-                className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
               >
                 <RotateCcw className="h-4 w-4" />
                 Return
               </button>
               <button
                 type="button"
-                disabled={overLimitLines.length > 0 && !decisionValidation.valid}
+                disabled={busy || (overLimitLines.length > 0 && !decisionValidation.valid)}
                 onClick={() => setModalAction('approve')}
                 className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed"
               >
@@ -483,9 +488,10 @@ export function ClaimDetailView({
                       </label>
                       {canEditGL ? (
                         <select
+                          disabled={busy}
                           value={line.glAccountId}
                           onChange={(e) => handleGLChange(line.id, e.target.value)}
-                          className="w-full rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                          className="w-full rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono text-slate-900 disabled:opacity-50"
                         >
                           {companyGLs.map((g) => (
                             <option key={g.id} value={g.id}>

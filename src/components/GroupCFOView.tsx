@@ -21,11 +21,7 @@ import {
   type LineAmountDecisionInput,
 } from '../domain/approvedAmounts';
 import { canActOnClaim } from '../domain/permissions';
-import {
-  approveClaimStep,
-  rejectClaimStep,
-  returnClaimStep,
-} from '../services/workflow';
+import * as db from '../services/db';
 import { ReceiptPreview } from './ReceiptPreview';
 import { ConfirmModal } from './ConfirmModal';
 import {
@@ -40,7 +36,7 @@ import {
 interface GroupCFOViewProps {
   currentUser: User;
   snapshot: PortalDatabase;
-  onDataChanged: () => void;
+  onDataChanged: () => void | Promise<void>;
   onOpenClaim: (claimId: string) => void;
 }
 
@@ -53,6 +49,7 @@ export function GroupCFOView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState('');
+  const [busy, setBusy] = useState(false);
   const [decisionsByClaim, setDecisionsByClaim] = useState<
     Record<string, Record<string, LineAmountDecisionInput | undefined>>
   >({});
@@ -141,39 +138,42 @@ export function GroupCFOView({
     return g ? `${g.code} ${g.name}` : '—';
   };
 
-  const handleConfirmModal = (comment: string) => {
-    if (!modalState) return;
+  const handleConfirmModal = async (comment: string) => {
+    if (!modalState || busy) return;
+    setBusy(true);
     try {
       if (modalState.type === 'batch_approve') {
         const count = selectedClaims.length;
         for (const c of selectedClaims) {
-          approveClaimStep(c.id, currentUser, comment || 'Batch approved by Group CFO.');
+          await db.approveClaimStep(c.id, comment || 'Batch approved by Group CFO.');
         }
         setSelectedIds([]);
         setFeedback(`Approved ${count} claim${count > 1 ? 's' : ''} for payment.`);
       } else if (modalState.type === 'single_approve' && modalState.claim) {
-        approveClaimStep(
+        await db.approveClaimStep(
           modalState.claim.id,
-          currentUser,
           comment,
           getDecisionsForClaim(modalState.claim),
         );
         setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
         setFeedback(`Approved ${modalState.claim.claimNo} for payment.`);
       } else if (modalState.type === 'return' && modalState.claim) {
-        returnClaimStep(modalState.claim.id, currentUser, comment);
+        await db.returnClaimStep(modalState.claim.id, comment);
         setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
         setFeedback(`Returned ${modalState.claim.claimNo} to staff for correction.`);
       } else if (modalState.type === 'reject' && modalState.claim) {
-        rejectClaimStep(modalState.claim.id, currentUser, comment);
+        await db.rejectClaimStep(modalState.claim.id, comment);
         setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
         setFeedback(`Rejected ${modalState.claim.claimNo}.`);
       }
       setModalState(null);
-      onDataChanged();
+      await onDataChanged();
     } catch (err: unknown) {
       setFeedback((err as Error)?.message || 'Unable to process action.');
       setModalState(null);
+      await onDataChanged();
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -227,7 +227,7 @@ export function GroupCFOView({
 
             <button
               type="button"
-              disabled={selectedClaims.length === 0}
+              disabled={busy || selectedClaims.length === 0}
               onClick={() => setModalState({ type: 'batch_approve' })}
               className="inline-flex items-center gap-2.5 rounded-lg bg-teal-900 px-6 py-3.5 text-lg font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
@@ -501,23 +501,25 @@ export function GroupCFOView({
                         <div className="flex flex-wrap items-center gap-3">
                           <button
                             type="button"
+                            disabled={busy}
                             onClick={() => setModalState({ type: 'reject', claim })}
-                            className="inline-flex items-center gap-2 rounded-lg border-2 border-red-700 bg-white px-5 py-3 text-base font-bold text-red-800 hover:bg-red-50"
+                            className="inline-flex items-center gap-2 rounded-lg border-2 border-red-700 bg-white px-5 py-3 text-base font-bold text-red-800 hover:bg-red-50 disabled:opacity-50"
                           >
                             <XCircle className="h-5 w-5" />
                             Reject
                           </button>
                           <button
                             type="button"
+                            disabled={busy}
                             onClick={() => setModalState({ type: 'return', claim })}
-                            className="inline-flex items-center gap-2 rounded-lg border-2 border-amber-700 bg-amber-50 px-5 py-3 text-base font-bold text-amber-950 hover:bg-amber-100"
+                            className="inline-flex items-center gap-2 rounded-lg border-2 border-amber-700 bg-amber-50 px-5 py-3 text-base font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
                           >
                             <RotateCcw className="h-5 w-5" />
                             Return
                           </button>
                           <button
                             type="button"
-                            disabled={hasOverLimit && !claimDecisionValidation.valid}
+                            disabled={busy || (hasOverLimit && !claimDecisionValidation.valid)}
                             onClick={() => setModalState({ type: 'single_approve', claim })}
                             className="inline-flex items-center gap-2 rounded-lg bg-teal-900 px-6 py-3 text-base font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed"
                           >

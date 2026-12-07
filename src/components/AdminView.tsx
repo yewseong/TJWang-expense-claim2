@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  RotateCcw,
+  Loader2,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -15,17 +15,14 @@ import type {
   User,
 } from '../types';
 import * as db from '../services/db';
-import { readFileAsDataUrl } from '../services/receiptAi';
 import { formatDateTimeDMY } from '../domain/formatters';
 import { CompanyLogo } from './StatusBadge';
 import { AuditTimeline } from './AuditTimeline';
-import { ConfirmModal } from './ConfirmModal';
 
 interface AdminViewProps {
   currentUser: User;
   snapshot: PortalDatabase;
-  onDataChanged: () => void;
-  onResetComplete: () => void;
+  onDataChanged: () => void | Promise<void>;
 }
 
 type AdminTab = 'signups' | 'users' | 'companies' | 'settings' | 'audit';
@@ -40,14 +37,13 @@ const ALL_ROLES: Role[] = [
 ];
 
 export function AdminView({
-  currentUser,
   snapshot,
   onDataChanged,
-  onResetComplete,
 }: AdminViewProps) {
   const [tab, setTab] = useState<AdminTab>('signups');
   const [notice, setNotice] = useState('');
-  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
 
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState<AppSettings>(() => ({
@@ -78,184 +74,111 @@ export function AdminView({
     setSetAsHodChecked(dept?.hodUserId === u.id);
   };
 
-  const handleApproveSignup = (u: User, approve: boolean) => {
-    const nextStatus = approve ? 'ACTIVE' : 'REJECTED';
-    const nextUser: User = { ...u, status: nextStatus };
-    db.saveUser(nextUser);
-
-    if (approve && u.roles.includes('HOD')) {
-      const dept = snapshot.departments.find((d) => d.id === u.departmentId);
-      if (dept) {
-        db.saveDepartment({ ...dept, hodUserId: u.id });
-      }
+  const handleApproveSignup = async (u: User, approve: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await db.adminApproveOrRejectSignup(u.id, approve);
+      await onDataChanged();
+      setNotice(
+        approve
+          ? `Approved ${u.fullName} (${u.email}). They can now log in.`
+          : `Rejected registration for ${u.fullName}.`,
+      );
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to process sign-up.');
+    } finally {
+      setBusy(false);
     }
+  };
 
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: approve ? 'SIGNUP_APPROVED' : 'SIGNUP_REJECTED',
-      entityType: 'USER',
-      entityId: u.id,
-      before: { status: u.status },
-      after: {
-        status: nextStatus,
-        companyId: u.companyId,
-        departmentId: u.departmentId,
-        roles: u.roles,
-      },
-      comment: approve
-        ? `Approved staff sign-up for ${u.fullName}.`
-        : `Rejected sign-up for ${u.fullName}.`,
-    });
-
-    if (approve) {
-      db.addNotification({
-        userId: u.id,
-        title: 'Your Wang Group Claims account has been approved',
-        message: 'You can now sign in and submit out-of-pocket expense claims.',
-        emailPreviewNote: `Email would be sent to ${u.email}`,
-        entityType: 'USER',
-        entityId: u.id,
+  const handleSaveEditedUser = async () => {
+    if (!editingUser || busy) return;
+    setBusy(true);
+    try {
+      const roles = editingUser.roles.length > 0 ? editingUser.roles : (['EMPLOYEE'] as Role[]);
+      await db.adminUpdateUser(editingUser.id, {
+        companyId: editingUser.companyId,
+        departmentId: editingUser.departmentId,
+        roles,
+        status: editingUser.status,
+        assignAsDeptHod: setAsHodChecked,
       });
+      const savedName = editingUser.fullName;
+      setEditingUser(null);
+      await onDataChanged();
+      setNotice(`Saved changes for ${savedName}.`);
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to save user changes.');
+    } finally {
+      setBusy(false);
     }
-
-    onDataChanged();
-    setNotice(
-      approve
-        ? `Approved ${u.fullName} (${u.email}). They can now log in.`
-        : `Rejected registration for ${u.fullName}.`,
-    );
   };
 
-  const handleSaveEditedUser = () => {
-    if (!editingUser) return;
-    const prevUser = snapshot.users.find((u) => u.id === editingUser.id);
-    const roles = editingUser.roles.length > 0 ? editingUser.roles : (['EMPLOYEE'] as Role[]);
-    const finalUser: User = { ...editingUser, roles };
-    db.saveUser(finalUser);
-
-    const dept = snapshot.departments.find((d) => d.id === finalUser.departmentId);
-    if (dept) {
-      if (setAsHodChecked && finalUser.roles.includes('HOD')) {
-        db.saveDepartment({ ...dept, hodUserId: finalUser.id });
-      } else if (!setAsHodChecked && dept.hodUserId === finalUser.id) {
-        db.saveDepartment({ ...dept, hodUserId: null });
-      }
+  const handleSaveCompany = async () => {
+    if (!editingCompany || busy) return;
+    setBusy(true);
+    try {
+      const cleaned: Company = {
+        ...editingCompany,
+        pvPrefix:
+          editingCompany.pvPrefix.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'CO',
+      };
+      await db.adminSaveCompany(cleaned.id, cleaned);
+      setEditingCompany(null);
+      await onDataChanged();
+      setNotice(`Updated company details for ${cleaned.name}.`);
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to save company details.');
+    } finally {
+      setBusy(false);
     }
-
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'USER_UPDATED',
-      entityType: 'USER',
-      entityId: finalUser.id,
-      before: prevUser
-        ? {
-            companyId: prevUser.companyId,
-            departmentId: prevUser.departmentId,
-            roles: prevUser.roles,
-            status: prevUser.status,
-          }
-        : undefined,
-      after: {
-        companyId: finalUser.companyId,
-        departmentId: finalUser.departmentId,
-        roles: finalUser.roles,
-        status: finalUser.status,
-        assignedAsDeptHOD: setAsHodChecked,
-      },
-      comment: `Updated user assignment & roles for ${finalUser.fullName}.`,
-    });
-
-    setEditingUser(null);
-    onDataChanged();
-    setNotice(`Saved changes for ${finalUser.fullName}.`);
-  };
-
-  const handleSaveCompany = () => {
-    if (!editingCompany) return;
-    const prev = snapshot.companies.find((c) => c.id === editingCompany.id);
-    const cleaned: Company = {
-      ...editingCompany,
-      pvPrefix: editingCompany.pvPrefix.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'CO',
-    };
-    db.saveCompany(cleaned);
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'COMPANY_UPDATED',
-      entityType: 'COMPANY',
-      entityId: cleaned.id,
-      before: prev
-        ? {
-            name: prev.name,
-            registrationNo: prev.registrationNo,
-            pvPrefix: prev.pvPrefix,
-            phone: prev.phone,
-            email: prev.email,
-          }
-        : undefined,
-      after: {
-        name: cleaned.name,
-        registrationNo: cleaned.registrationNo,
-        pvPrefix: cleaned.pvPrefix,
-        phone: cleaned.phone,
-        email: cleaned.email,
-      },
-      comment: `Updated company details for ${cleaned.name}.`,
-    });
-    setEditingCompany(null);
-    onDataChanged();
-    setNotice(`Updated company details for ${cleaned.name}.`);
   };
 
   const handleCompanyLogoUpload = async (file: File | null) => {
-    if (!file || !editingCompany) return;
-    const dataUrl = await readFileAsDataUrl(file);
-    setEditingCompany({ ...editingCompany, logo: dataUrl });
+    if (!file || !editingCompany || logoUploading) return;
+    setLogoUploading(true);
+    try {
+      const updated = await db.adminUploadCompanyLogo(editingCompany.id, file);
+      setEditingCompany((prev) =>
+        prev ? { ...prev, logo: updated.logo, logoStoragePath: updated.logoStoragePath } : prev,
+      );
+      await onDataChanged();
+      setNotice(`Uploaded new logo for ${updated.name}.`);
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to upload company logo.');
+    } finally {
+      setLogoUploading(false);
+    }
   };
 
-  const handleSaveSettings = () => {
-    const prevSettings = snapshot.settings;
-    const prevCategories = snapshot.categories;
+  const handleSaveSettings = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const nextSettings: AppSettings = {
+        ...settingsDraft,
+        approvalThreshold: Number(settingsDraft.approvalThreshold) || 2000,
+        reminderDays: Math.max(1, Number(settingsDraft.reminderDays) || 3),
+        escalationDays: Math.max(1, Number(settingsDraft.escalationDays) || 7),
+        maxReceiptAgeDays: Math.max(1, Number(settingsDraft.maxReceiptAgeDays) || 90),
+        mileageRatePerKm: Math.max(0.05, Number(settingsDraft.mileageRatePerKm) || 0.6),
+        allowedEmailDomains: domainsInput
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      };
 
-    const nextSettings: AppSettings = {
-      ...settingsDraft,
-      approvalThreshold: Number(settingsDraft.approvalThreshold) || 2000,
-      reminderDays: Math.max(1, Number(settingsDraft.reminderDays) || 3),
-      escalationDays: Math.max(1, Number(settingsDraft.escalationDays) || 7),
-      maxReceiptAgeDays: Math.max(1, Number(settingsDraft.maxReceiptAgeDays) || 90),
-      mileageRatePerKm: Math.max(0.05, Number(settingsDraft.mileageRatePerKm) || 0.6),
-      allowedEmailDomains: domainsInput
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean),
-    };
-
-    db.saveSettings(nextSettings);
-    db.saveCategories(categoriesDraft);
-
-    db.appendAuditLog({
-      userId: currentUser.id,
-      userName: currentUser.fullName,
-      action: 'SETTINGS_UPDATED',
-      entityType: 'SETTINGS',
-      entityId: 'portal-settings',
-      before: {
-        settings: prevSettings,
-        categoryLimits: prevCategories.map((c) => ({ name: c.name, limitRM: c.limitRM })),
-      },
-      after: {
-        settings: nextSettings,
-        categoryLimits: categoriesDraft.map((c) => ({ name: c.name, limitRM: c.limitRM })),
-      },
-      comment: 'Portal settings updated. Routing threshold applies to newly submitted claims only.',
-    });
-
-    onDataChanged();
-    setNotice(
-      'Settings saved and written to the audit log. Threshold changes apply to newly submitted claims only.',
-    );
+      await db.adminSaveSettings(nextSettings, categoriesDraft);
+      await onDataChanged();
+      setNotice(
+        'Settings saved and written to the audit log. Threshold changes apply to newly submitted claims only.',
+      );
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to save settings.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const getCompanyName = (id: string) =>
@@ -269,18 +192,9 @@ export function AdminView({
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Admin Console &amp; Settings</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Manage staff sign-ups, roles, companies, approval thresholds, categories, and demo data. Admin has no claim approval rights.
+            Manage staff sign-ups, roles, companies, approval thresholds, and categories. Admin has no claim approval rights.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setResetModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-md border border-red-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-red-700 hover:bg-red-50"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Reset demo data
-        </button>
       </div>
 
       {/* Tabs */}
@@ -356,16 +270,18 @@ export function AdminView({
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => handleApproveSignup(u, false)}
-                    className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     <XCircle className="h-3.5 w-3.5" />
                     Reject
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => handleApproveSignup(u, true)}
-                    className="inline-flex items-center gap-1 rounded-md bg-teal-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-950"
+                    className="inline-flex items-center gap-1 rounded-md bg-teal-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Approve Account
@@ -701,9 +617,11 @@ export function AdminView({
           <div className="flex justify-end">
             <button
               type="button"
+              disabled={busy}
               onClick={handleSaveSettings}
-              className="rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
+              className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
             >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Save Settings (Logged to Audit Trail)
             </button>
           </div>
@@ -842,9 +760,11 @@ export function AdminView({
               </button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={handleSaveEditedUser}
-                className="rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950"
+                className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
               >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save User
               </button>
             </div>
@@ -863,13 +783,21 @@ export function AdminView({
               <div className="flex items-center gap-4">
                 <CompanyLogo company={editingCompany} size={52} />
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  <Upload className="h-3.5 w-3.5" />
-                  Upload Letterhead Logo
+                  {logoUploading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  {logoUploading ? 'Uploading...' : 'Upload Letterhead Logo'}
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={logoUploading}
                     className="hidden"
-                    onChange={(e) => handleCompanyLogoUpload(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      void handleCompanyLogoUpload(e.target.files?.[0] || null);
+                      e.target.value = '';
+                    }}
                   />
                 </label>
               </div>
@@ -964,30 +892,17 @@ export function AdminView({
               </button>
               <button
                 type="button"
+                disabled={busy || logoUploading}
                 onClick={handleSaveCompany}
-                className="rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950"
+                className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
               >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save Company
               </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* Reset Demo Data Confirmation Modal */}
-      <ConfirmModal
-        open={resetModalOpen}
-        title="Reset Demo Data"
-        description="This will restore all companies, users, seeded claims, Payment Vouchers, GL accounts, and settings back to the initial demonstration state. Any unsaved changes made during your demo will be cleared."
-        confirmLabel="Reset Demo Data"
-        variant="danger"
-        onConfirm={() => {
-          db.resetDemoData();
-          setResetModalOpen(false);
-          onResetComplete();
-        }}
-        onClose={() => setResetModalOpen(false)}
-      />
     </div>
   );
 }

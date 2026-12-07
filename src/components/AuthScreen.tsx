@@ -1,12 +1,38 @@
-import { useState, type FormEvent } from 'react';
-import { Building2, CheckCircle2, MailCheck, ShieldCheck, UserPlus, LogIn } from 'lucide-react';
-import type { Company, Department, PortalDatabase, User } from '../types';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  Building2,
+  Clock,
+  KeyRound,
+  Loader2,
+  LogIn,
+  LogOut,
+  MailCheck,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
+import type { OrgOptions, User } from '../types';
 import * as db from '../services/db';
+import {
+  formatFirebaseAuthError,
+  reloadAuthUser,
+  resendVerificationEmail,
+  sendResetEmail,
+  signInWithEmail,
+  signOutClient,
+  signUpWithEmail,
+} from '../services/firebaseClient';
+import { InstallAppBanner } from './PwaBanners';
 
 interface AuthScreenProps {
-  snapshot: PortalDatabase;
-  onLogin: (user: User) => void;
-  onDataChanged: () => void;
+  authState: {
+    signedIn: boolean;
+    email: string;
+    emailVerified: boolean;
+    user: User | null;
+  };
+  onAuthRefresh: () => Promise<void>;
 }
 
 const MALAYSIAN_BANKS = [
@@ -24,11 +50,21 @@ const MALAYSIAN_BANKS = [
   'Affin Bank',
 ];
 
-export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'signup' | 'verify' | 'pending'>('login');
+export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [orgOptions, setOrgOptions] = useState<OrgOptions | null>(null);
+  const [orgLoadError, setOrgLoadError] = useState('');
+
+  // Login state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Forgot password state
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetError, setResetError] = useState('');
 
   // Sign-up fields
   const [suEmail, setSuEmail] = useState('');
@@ -36,59 +72,96 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
   const [suFullName, setSuFullName] = useState('');
   const [suIcStaffNo, setSuIcStaffNo] = useState('');
   const [suMobile, setSuMobile] = useState('');
-  const [suCompanyId, setSuCompanyId] = useState(snapshot.companies[0]?.id || '');
-  const [suDepartmentId, setSuDepartmentId] = useState(() => {
-    const firstComp = snapshot.companies[0]?.id;
-    return snapshot.departments.find((d) => d.companyId === firstComp)?.id || '';
-  });
+  const [suCompanyId, setSuCompanyId] = useState('');
+  const [suDepartmentId, setSuDepartmentId] = useState('');
   const [suBankName, setSuBankName] = useState('Maybank');
   const [suBankHolder, setSuBankHolder] = useState('');
   const [suBankAccountNo, setSuBankAccountNo] = useState('');
   const [signupError, setSignupError] = useState('');
-  const [pendingUserDraft, setPendingUserDraft] = useState<User | null>(null);
 
-  const companyDepts: Department[] = snapshot.departments.filter(
-    (d) => d.companyId === suCompanyId,
-  );
+  // Post-auth verification / status screen feedback
+  const [gateNotice, setGateNotice] = useState('');
+  const [gateError, setGateError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    db.getOrgOptions()
+      .then((opts) => {
+        if (!active) return;
+        setOrgOptions(opts);
+        const firstComp = opts.companies[0]?.id || '';
+        setSuCompanyId((prev) => prev || firstComp);
+        setSuDepartmentId((prev) => {
+          if (prev) return prev;
+          return opts.departments.find((d) => d.companyId === firstComp)?.id || '';
+        });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setOrgLoadError((err as Error)?.message || 'Unable to load company list.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const companies = orgOptions?.companies || [];
+  const departments = orgOptions?.departments || [];
+  const companyDepts = departments.filter((d) => d.companyId === suCompanyId);
 
   const handleCompanyChange = (newCompId: string) => {
     setSuCompanyId(newCompId);
-    const firstDept = snapshot.departments.find((d) => d.companyId === newCompId);
+    const firstDept = departments.find((d) => d.companyId === newCompId);
     setSuDepartmentId(firstDept?.id || '');
   };
 
-  const handleLoginSubmit = (e: FormEvent) => {
+  const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoginError('');
-    const cleanEmail = email.trim().toLowerCase();
-    const user = snapshot.users.find((u) => u.email.toLowerCase() === cleanEmail);
-    if (!user || user.password !== password) {
-      setLoginError('Invalid email or password. Please check your credentials.');
-      return;
+    setBusy(true);
+    try {
+      await signInWithEmail(email.trim().toLowerCase(), password);
+      await onAuthRefresh();
+    } catch (err: unknown) {
+      setLoginError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
     }
-    if (user.status === 'PENDING_APPROVAL') {
-      setLoginError(
-        'Your account is awaiting Admin approval. You will be able to log in once approved.',
-      );
-      return;
-    }
-    if (user.status === 'DEACTIVATED' || user.status === 'REJECTED') {
-      setLoginError('This account is not active. Please contact your Admin.');
-      return;
-    }
-    onLogin(user);
   };
 
-  const handleSignupNext = (e: FormEvent) => {
+  const handleForgotSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setResetError('');
+    setResetMessage('');
+    const target = resetEmail.trim();
+    if (!target) {
+      setResetError('Please enter your work email address.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendResetEmail(target);
+      setResetMessage(
+        'If an account exists for that email address, a password reset link has been sent.',
+      );
+    } catch (err: unknown) {
+      setResetError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignupSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSignupError('');
-    const cleanEmail = suEmail.trim().toLowerCase();
+    const cleanEmail = (authState.signedIn ? authState.email : suEmail).trim().toLowerCase();
 
     if (!cleanEmail.includes('@')) {
       setSignupError('Please enter a valid work email address.');
       return;
     }
-    const allowedDomains = snapshot.settings.allowedEmailDomains
+
+    const allowedDomains = (orgOptions?.allowedEmailDomains || [])
       .map((d) => d.trim().toLowerCase())
       .filter(Boolean);
     if (allowedDomains.length > 0) {
@@ -101,11 +174,7 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
       }
     }
 
-    if (snapshot.users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-      setSignupError('An account with this email already exists.');
-      return;
-    }
-    if (suPassword.length < 6) {
+    if (!authState.signedIn && suPassword.length < 6) {
       setSignupError('Password must be at least 6 characters.');
       return;
     }
@@ -122,103 +191,211 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
       return;
     }
 
-    const draftUser: User = {
-      id: db.uid('usr'),
-      email: cleanEmail,
-      password: suPassword,
-      fullName: suFullName.trim(),
-      icOrStaffNo: suIcStaffNo.trim(),
-      mobile: suMobile.trim(),
-      companyId: suCompanyId,
-      departmentId: suDepartmentId,
-      roles: ['EMPLOYEE'],
-      status: 'PENDING_APPROVAL',
-      emailVerified: false,
-      bankName: suBankName.trim(),
-      bankAccountHolder: suBankHolder.trim(),
-      bankAccountNo: suBankAccountNo.trim(),
-      bankDetailsStatus: 'VERIFIED',
-      createdAt: new Date().toISOString(),
-    };
-    setPendingUserDraft(draftUser);
-    setMode('verify');
+    setBusy(true);
+    try {
+      if (!authState.signedIn) {
+        await signUpWithEmail(cleanEmail, suPassword);
+      }
+      await db.submitSignup({
+        fullName: suFullName.trim(),
+        icOrStaffNo: suIcStaffNo.trim(),
+        mobile: suMobile.trim(),
+        companyId: suCompanyId,
+        departmentId: suDepartmentId,
+        bankName: suBankName.trim(),
+        bankAccountHolder: suBankHolder.trim(),
+        bankAccountNo: suBankAccountNo.trim(),
+      });
+      await onAuthRefresh();
+    } catch (err: unknown) {
+      setSignupError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleConfirmVerifyEmail = () => {
-    if (!pendingUserDraft) return;
-    const saved: User = { ...pendingUserDraft, emailVerified: true };
-    db.saveUser(saved);
-    db.appendAuditLog({
-      userId: saved.id,
-      userName: saved.fullName,
-      action: 'SIGNUP_SUBMITTED',
-      entityType: 'USER',
-      entityId: saved.id,
-      after: {
-        email: saved.email,
-        companyId: saved.companyId,
-        departmentId: saved.departmentId,
-        status: 'PENDING_APPROVAL',
-      },
-      comment: 'New staff sign-up verified email and submitted for Admin approval.',
-    });
+  const handleResendVerification = async () => {
+    setGateError('');
+    setGateNotice('');
+    setBusy(true);
+    try {
+      await resendVerificationEmail();
+      setGateNotice(
+        `Verification link re-sent to ${authState.email}. Please check your inbox and spam folder.`,
+      );
+    } catch (err: unknown) {
+      setGateError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-    const admins = db.getUsers().filter((u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'));
-    for (const admin of admins) {
-      db.addNotification({
-        userId: admin.id,
-        title: `New sign-up awaiting approval: ${saved.fullName}`,
-        message: `${saved.fullName} (${saved.email}) registered and verified their email. Approve in Admin Settings.`,
-        emailPreviewNote: `Email would be sent to ${admin.email}`,
-        entityType: 'USER',
-        entityId: saved.id,
-      });
+  const handleCheckStatus = async () => {
+    setGateError('');
+    setGateNotice('');
+    setBusy(true);
+    try {
+      await reloadAuthUser();
+      await onAuthRefresh();
+      setGateNotice('Checked latest verification and account status.');
+    } catch (err: unknown) {
+      setGateError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setBusy(true);
+    try {
+      await signOutClient();
+      await onAuthRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderSignedInGate = () => {
+    if (!authState.user) {
+      // Signed in to Firebase Auth, but profile document is not yet created
+      return null;
     }
 
-    onDataChanged();
-    setMode('pending');
+    if (!authState.emailVerified) {
+      return (
+        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-800">
+            <MailCheck className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Verify your email address</h1>
+          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            A verification email was sent to{' '}
+            <span className="font-semibold text-slate-900">{authState.email}</span>. Click the
+            link in that email, then tap <strong>I&apos;ve verified — check status</strong> below.
+          </p>
+
+          {gateNotice && (
+            <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+              {gateNotice}
+            </div>
+          )}
+          {gateError && (
+            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+              {gateError}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleResendVerification}
+              className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Resend verification email
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleCheckStatus}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              I&apos;ve verified — check status
+            </button>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleSignOut}
+            className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </button>
+        </div>
+      );
+    }
+
+    if (authState.user.status === 'PENDING_APPROVAL') {
+      return (
+        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+            <Clock className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Account Pending Admin Approval</h1>
+          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            Your email <span className="font-semibold text-slate-900">{authState.email}</span> is
+            verified. Your registration is awaiting approval from your Portal Admin before you can
+            submit or view claims.
+          </p>
+
+          {gateNotice && (
+            <div className="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-900">
+              {gateNotice}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleCheckStatus}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Check approval status
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleSignOut}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (authState.user.status === 'DEACTIVATED' || authState.user.status === 'REJECTED') {
+      return (
+        <div className="mx-auto max-w-lg rounded-lg border border-red-200 bg-white p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Account Not Active</h1>
+          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            The account <span className="font-semibold text-slate-900">{authState.email}</span> is
+            currently {authState.user.status.toLowerCase()}. Please contact your Portal Admin.
+          </p>
+          <div className="mt-6">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
   };
 
-  const getCompany = (id: string): Company | undefined =>
-    snapshot.companies.find((c) => c.id === id);
-  const getDeptName = (id: string): string =>
-    snapshot.departments.find((d) => d.id === id)?.name || '';
-
-  // Organize seeded active users by role for the Demo Login panel
-  const activeUsers = snapshot.users.filter((u) => u.status === 'ACTIVE');
-  const demoGroups: Array<{ label: string; users: User[] }> = [
-    {
-      label: 'Executive & Finance (All Companies)',
-      users: activeUsers.filter(
-        (u) => u.roles.includes('GROUP_CFO') || u.roles.includes('CFO_OFFICE'),
-      ),
-    },
-    {
-      label: 'Company Heads (2nd Approver ≥ RM 2,000)',
-      users: activeUsers.filter((u) => u.roles.includes('COMPANY_HEAD')),
-    },
-    {
-      label: 'Heads of Department (1st Approver)',
-      users: activeUsers.filter(
-        (u) => u.roles.includes('HOD') && !u.roles.includes('COMPANY_HEAD'),
-      ),
-    },
-    {
-      label: 'Staff / Employees',
-      users: activeUsers.filter(
-        (u) => u.roles.length === 1 && u.roles[0] === 'EMPLOYEE',
-      ),
-    },
-    {
-      label: 'Portal Admin',
-      users: activeUsers.filter((u) => u.roles.includes('ADMIN')),
-    },
-  ];
+  const gateContent = authState.signedIn ? renderSignedInGate() : null;
+  const needsProfileCompletion = authState.signedIn && !authState.user;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-4 sm:px-8 py-4">
-        <div className="mx-auto max-w-6xl flex items-center justify-between gap-4">
+        <div className="mx-auto max-w-5xl flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded bg-teal-900 text-white flex items-center justify-center font-mono text-sm font-semibold">
               WG
@@ -233,171 +410,220 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setLoginError('');
-              }}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                mode === 'login'
-                  ? 'bg-teal-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setSignupError('');
-              }}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                mode === 'signup' || mode === 'verify' || mode === 'pending'
-                  ? 'bg-teal-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Staff sign-up
-            </button>
-          </div>
+          {!authState.signedIn && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setLoginError('');
+                }}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                  mode === 'login' || mode === 'forgot'
+                    ? 'bg-teal-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setSignupError('');
+                }}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                  mode === 'signup'
+                    ? 'bg-teal-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Staff sign-up
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-8 py-8">
-        {mode === 'login' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left: Email + Password Login */}
-            <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-6">
-              <div className="flex items-center gap-2 mb-1">
-                <LogIn className="h-5 w-5 text-teal-800" />
-                <h1 className="text-xl font-bold text-slate-900">Sign in to Portal</h1>
-              </div>
-              <p className="text-sm text-slate-600 mb-6">
-                Enter your work email and password, or use the one-click Demo Login panel on the right.
-              </p>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8 py-8 space-y-6">
+        <InstallAppBanner />
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
-                    Email address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@wanggroup.my"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
+        {orgLoadError && (
+          <div className="mx-auto max-w-2xl rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            {orgLoadError}
+          </div>
+        )}
+
+        {gateContent}
+
+        {!gateContent && (mode === 'login' && !needsProfileCompletion) && (
+          <div className="mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
+            <div className="flex items-center gap-2 mb-1">
+              <LogIn className="h-5 w-5 text-teal-800" />
+              <h1 className="text-xl font-bold text-slate-900">Sign in to Portal</h1>
+            </div>
+            <p className="text-sm text-slate-600 mb-6">
+              Sign in with your verified Wang Group work email and password.
+            </p>
+
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-800 mb-1">
+                  Email address
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@wanggroup.my"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-sm font-medium text-slate-800">
                     Password
                   </label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password (demo: password123)"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email);
+                      setResetError('');
+                      setResetMessage('');
+                      setMode('forgot');
+                    }}
+                    className="text-xs font-medium text-teal-800 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
                 </div>
-
-                {loginError && (
-                  <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
-                    {loginError}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  className="w-full rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 transition-colors"
-                >
-                  Sign in
-                </button>
-              </form>
-
-              <div className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600 flex items-center justify-between">
-                <span>New staff member?</span>
-                <button
-                  type="button"
-                  onClick={() => setMode('signup')}
-                  className="font-semibold text-teal-800 hover:underline"
-                >
-                  Register account
-                </button>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+                />
               </div>
-            </div>
 
-            {/* Right: One-Click Demo Login Panel */}
-            <div className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <h2 className="text-lg font-bold text-slate-900">
-                  Demo Login — Switch User in One Click
-                </h2>
-                <span className="text-xs text-slate-500">
-                  All demo passwords: <code className="font-mono text-slate-700">password123</code>
-                </span>
-              </div>
-              <p className="text-sm text-slate-600 mb-5">
-                Select any seeded role across ING WANG &amp; CO., WANG ACCOUNTING SERVICES, and WANG &amp; PARTNERS PLT to demonstrate the end-to-end workflow.
-              </p>
+              {loginError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+                  {loginError}
+                </div>
+              )}
 
-              <div className="space-y-5">
-                {demoGroups.map((group) => (
-                  <div key={group.label}>
-                    <div className="text-xs font-semibold text-slate-500 mb-2">
-                      {group.label}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {group.users.map((u) => {
-                        const comp = getCompany(u.companyId);
-                        const dept = getDeptName(u.departmentId);
-                        const primaryRole = u.roles.find((r) => r !== 'EMPLOYEE') || 'EMPLOYEE';
-                        return (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onClick={() => onLogin(u)}
-                            className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left hover:border-teal-700 hover:bg-teal-50/40 transition-colors"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-slate-900 truncate">
-                                {u.fullName}
-                              </div>
-                              <div className="text-xs text-slate-500 truncate">
-                                {comp?.pvPrefix} · {dept} · {primaryRole.replace(/_/g, ' ')}
-                              </div>
-                            </div>
-                            <span className="text-xs font-medium text-teal-800 shrink-0">
-                              Sign in
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 transition-colors disabled:opacity-50"
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                Sign in
+              </button>
+            </form>
+
+            <div className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600 flex items-center justify-between">
+              <span>New staff member?</span>
+              <button
+                type="button"
+                onClick={() => setMode('signup')}
+                className="font-semibold text-teal-800 hover:underline"
+              >
+                Register account
+              </button>
             </div>
           </div>
         )}
 
-        {mode === 'signup' && (
-          <div className="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
+        {!gateContent && mode === 'forgot' && !needsProfileCompletion && (
+          <div className="mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
             <div className="flex items-center gap-2 mb-1">
-              <UserPlus className="h-5 w-5 text-teal-800" />
-              <h1 className="text-xl font-bold text-slate-900">Staff Account Registration</h1>
+              <KeyRound className="h-5 w-5 text-teal-800" />
+              <h1 className="text-xl font-bold text-slate-900">Reset Password</h1>
             </div>
             <p className="text-sm text-slate-600 mb-6">
-              Register with your work details and reimbursement bank account. Your account requires email verification and Admin approval before first login.
+              Enter your work email and we will send a password reset link.
             </p>
 
-            <form onSubmit={handleSignupNext} className="space-y-6">
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-800 mb-1">
+                  Work Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="name@wanggroup.my"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              {resetError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+                  {resetError}
+                </div>
+              )}
+              {resetMessage && (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+                  {resetMessage}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                Send Reset Link
+              </button>
+            </form>
+
+            <div className="mt-5 text-center">
+              <button
+                type="button"
+                onClick={() => setMode('login')}
+                className="text-sm font-medium text-teal-800 hover:underline"
+              >
+                Back to Sign in
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!gateContent && (mode === 'signup' || needsProfileCompletion) && (
+          <div className="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2">
+                <UserPlus className="h-5 w-5 text-teal-800" />
+                <h1 className="text-xl font-bold text-slate-900">
+                  {needsProfileCompletion
+                    ? 'Complete Your Staff Profile'
+                    : 'Staff Account Registration'}
+                </h1>
+              </div>
+              {needsProfileCompletion && (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  Sign out
+                </button>
+              )}
+            </div>
+            <p className="text-sm text-slate-600 mb-6">
+              Register with your work details and reimbursement bank account. We will send a real
+              verification email, and your Portal Admin must approve your account before first login.
+            </p>
+
+            <form onSubmit={handleSignupSubmit} className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-800 mb-1">
@@ -406,25 +632,36 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
                   <input
                     type="email"
                     required
-                    value={suEmail}
+                    disabled={needsProfileCompletion}
+                    value={needsProfileCompletion ? authState.email : suEmail}
                     onChange={(e) => setSuEmail(e.target.value)}
                     placeholder="alex.lee@wanggroup.my"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
                   />
+                  {(orgOptions?.allowedEmailDomains?.length ?? 0) > 0 && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Allowed domains: {orgOptions!.allowedEmailDomains.join(', ')}
+                    </p>
+                  )}
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
-                    Password *
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={suPassword}
-                    onChange={(e) => setSuPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
+
+                {!needsProfileCompletion && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                      Password *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={suPassword}
+                      onChange={(e) => setSuPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-sm font-medium text-slate-800 mb-1">
                     Full Name (as per IC) *
@@ -484,7 +721,7 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
                       onChange={(e) => handleCompanyChange(e.target.value)}
                       className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
                     >
-                      {snapshot.companies.map((c) => (
+                      {companies.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
@@ -568,79 +805,27 @@ export function AuthScreen({ snapshot, onLogin, onDataChanged }: AuthScreenProps
               )}
 
               <div className="flex items-center justify-between pt-2">
-                <button
-                  type="button"
-                  onClick={() => setMode('login')}
-                  className="text-sm text-slate-600 hover:text-slate-900"
-                >
-                  Back to sign in
-                </button>
+                {!needsProfileCompletion ? (
+                  <button
+                    type="button"
+                    onClick={() => setMode('login')}
+                    className="text-sm text-slate-600 hover:text-slate-900"
+                  >
+                    Back to sign in
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="submit"
-                  className="rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
+                  disabled={busy || companies.length === 0}
+                  className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
                 >
-                  Continue to Email Verification
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {needsProfileCompletion ? 'Submit Profile for Approval' : 'Register & Send Verification Email'}
                 </button>
               </div>
             </form>
-          </div>
-        )}
-
-        {mode === 'verify' && pendingUserDraft && (
-          <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-800">
-              <MailCheck className="h-6 w-6" />
-            </div>
-            <h1 className="text-xl font-bold text-slate-900">Verify your email address</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              In production, a verification link would be emailed to{' '}
-              <span className="font-semibold text-slate-900">{pendingUserDraft.email}</span>. For
-              this clickable prototype, click below to simulate verifying your email.
-            </p>
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMode('signup')}
-                className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Edit details
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmVerifyEmail}
-                className="w-full sm:w-auto rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
-              >
-                Verify Email &amp; Submit for Approval
-              </button>
-            </div>
-          </div>
-        )}
-
-        {mode === 'pending' && pendingUserDraft && (
-          <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-              <CheckCircle2 className="h-6 w-6" />
-            </div>
-            <h1 className="text-xl font-bold text-slate-900">Registration Submitted</h1>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Your email <span className="font-semibold text-slate-900">{pendingUserDraft.email}</span>{' '}
-              is verified. Your account status is now{' '}
-              <span className="font-semibold text-amber-800">Pending Admin Approval</span>. You
-              will be able to sign in once the Portal Admin approves your registration.
-            </p>
-            <div className="mt-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail(pendingUserDraft.email);
-                  setPassword('');
-                  setMode('login');
-                }}
-                className="rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950"
-              >
-                Return to Sign in
-              </button>
-            </div>
           </div>
         )}
       </main>

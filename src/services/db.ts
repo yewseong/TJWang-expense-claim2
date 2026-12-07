@@ -1,87 +1,39 @@
 import type {
-  AppNotification,
+  AIExtractedData,
   AppSettings,
-  AuditLogEntry,
+  Attachment,
   Category,
   CategoryGLMapping,
   Claim,
+  ClaimLine,
   Company,
-  Department,
   GLAccount,
+  OrgOptions,
+  PaymentMethod,
   PaymentVoucher,
   PortalDatabase,
+  Role,
   User,
 } from '../types';
-import { createSeedDatabase } from './seedData';
+import type { LineAmountDecisionInput } from '../domain/approvedAmounts';
+import {
+  INSTALL_BANNER_DISMISS_MS,
+  isInstallDismissalActive,
+} from '../domain/pwaDetection';
+import { getCurrentIdToken } from './firebaseClient';
 
-import { computeApprovedTotal } from '../domain/approvedAmounts';
+const INSTALL_DISMISS_KEY = 'wang_group_claims_install_dismissed_until';
 
-/**
- * Single data-access module wrapping localStorage.
- * No UI component may access localStorage directly; a later milestone will swap
- * this module for Firebase Firestore & Auth.
- */
+export class ApiRequestError extends Error {
+  status: number;
+  code?: string;
+  configured?: boolean;
 
-const STORAGE_KEY = 'wang_group_claims_portal_db_v1';
-
-let cache: PortalDatabase | null = null;
-
-function normalizeDatabase(rawDb: PortalDatabase): PortalDatabase {
-  const claims = Array.isArray(rawDb.claims)
-    ? rawDb.claims.map((claim) => {
-        const lines = Array.isArray(claim.lines)
-          ? claim.lines.map((line) => ({
-              ...line,
-              approvedAmount:
-                line.approvedAmount === undefined ? null : line.approvedAmount,
-              amountDecisions: Array.isArray(line.amountDecisions)
-                ? line.amountDecisions
-                : [],
-            }))
-          : [];
-        const approvedTotal =
-          typeof claim.approvedTotal === 'number' && Number.isFinite(claim.approvedTotal)
-            ? claim.approvedTotal
-            : computeApprovedTotal(lines);
-        return {
-          ...claim,
-          lines,
-          approvedTotal,
-        };
-      })
-    : [];
-
-  return {
-    ...rawDb,
-    claims,
-  };
-}
-
-function readDb(): PortalDatabase {
-  if (cache) return cache;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as PortalDatabase;
-      if (parsed && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
-        cache = normalizeDatabase(parsed);
-        return cache;
-      }
-    }
-  } catch (err) {
-    console.warn('[db] failed to load localStorage state, reseeding:', err);
-  }
-  const seeded = createSeedDatabase();
-  writeDb(seeded);
-  return seeded;
-}
-
-function writeDb(next: PortalDatabase): void {
-  cache = next;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch (err) {
-    console.error('[db] localStorage write error (possibly quota exceeded):', err);
+  constructor(message: string, status: number, code?: string, configured?: boolean) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.configured = configured;
   }
 }
 
@@ -89,232 +41,429 @@ export function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function getDatabaseSnapshot(): PortalDatabase {
-  return readDb();
-}
-
-export function resetDemoData(): PortalDatabase {
-  const seeded = createSeedDatabase();
-  writeDb(seeded);
-  return seeded;
-}
-
-// Session
-export function getCurrentUserId(): string | null {
-  return readDb().currentUserId;
-}
-
-export function setCurrentUserId(userId: string | null): void {
-  const db = readDb();
-  writeDb({ ...db, currentUserId: userId });
-}
-
-// Companies & Departments
-export function getCompanies(): Company[] {
-  return readDb().companies;
-}
-
-export function saveCompany(company: Company): Company {
-  const db = readDb();
-  const exists = db.companies.some((c) => c.id === company.id);
-  const companies = exists
-    ? db.companies.map((c) => (c.id === company.id ? company : c))
-    : [...db.companies, company];
-  writeDb({ ...db, companies });
-  return company;
-}
-
-export function getDepartments(): Department[] {
-  return readDb().departments;
-}
-
-export function saveDepartment(dept: Department): Department {
-  const db = readDb();
-  const exists = db.departments.some((d) => d.id === dept.id);
-  const departments = exists
-    ? db.departments.map((d) => (d.id === dept.id ? dept : d))
-    : [...db.departments, dept];
-  writeDb({ ...db, departments });
-  return dept;
-}
-
-// Users
-export function getUsers(): User[] {
-  return readDb().users;
-}
-
-export function getUserById(id: string): User | undefined {
-  return readDb().users.find((u) => u.id === id);
-}
-
-export function saveUser(user: User): User {
-  const db = readDb();
-  const exists = db.users.some((u) => u.id === user.id);
-  const users = exists
-    ? db.users.map((u) => (u.id === user.id ? user : u))
-    : [...db.users, user];
-  writeDb({ ...db, users });
-  return user;
-}
-
-// Categories, GL Accounts, Mappings
-export function getCategories(): Category[] {
-  return readDb().categories;
-}
-
-export function saveCategories(categories: Category[]): void {
-  const db = readDb();
-  writeDb({ ...db, categories });
-}
-
-export function getGLAccounts(): GLAccount[] {
-  return readDb().glAccounts;
-}
-
-export function saveGLAccount(account: GLAccount): GLAccount {
-  const db = readDb();
-  const exists = db.glAccounts.some((g) => g.id === account.id);
-  const glAccounts = exists
-    ? db.glAccounts.map((g) => (g.id === account.id ? account : g))
-    : [...db.glAccounts, account];
-  writeDb({ ...db, glAccounts });
-  return account;
-}
-
-export function deleteGLAccount(id: string): void {
-  const db = readDb();
-  writeDb({
-    ...db,
-    glAccounts: db.glAccounts.filter((g) => g.id !== id),
-  });
-}
-
-export function getCategoryGLMappings(): CategoryGLMapping[] {
-  return readDb().categoryGlMappings;
-}
-
-export function saveCategoryGLMapping(mapping: CategoryGLMapping): void {
-  const db = readDb();
-  const idx = db.categoryGlMappings.findIndex(
-    (m) => m.companyId === mapping.companyId && m.categoryId === mapping.categoryId,
-  );
-  const next =
-    idx >= 0
-      ? db.categoryGlMappings.map((m, i) => (i === idx ? mapping : m))
-      : [...db.categoryGlMappings, mapping];
-  writeDb({ ...db, categoryGlMappings: next });
-}
-
-export function getDefaultGLForCategory(companyId: string, categoryId: string): string {
-  const db = readDb();
-  const mapped = db.categoryGlMappings.find(
+export function getDefaultGLForCategory(
+  mappings: CategoryGLMapping[],
+  glAccounts: GLAccount[],
+  companyId: string,
+  categoryId: string,
+): string {
+  const mapped = mappings.find(
     (m) => m.companyId === companyId && m.categoryId === categoryId,
   );
   if (mapped) return mapped.glAccountId;
-  const fallback = db.glAccounts.find((g) => g.companyId === companyId && g.active);
+  const fallback = glAccounts.find((g) => g.companyId === companyId && g.active);
   return fallback ? fallback.id : '';
 }
 
-// Settings
-export function getSettings(): AppSettings {
-  return readDb().settings;
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { skipAuth?: boolean; isMutation?: boolean } = {},
+): Promise<T> {
+  const { skipAuth = false, isMutation, headers: customHeaders, ...init } = options;
+  const method = (init.method || 'GET').toUpperCase();
+  const mutation = isMutation ?? method !== 'GET';
+
+  const headers = new Headers(customHeaders);
+  if (!(init.body instanceof FormData) && !headers.has('Content-Type') && init.body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (!skipAuth) {
+    const token = await getCurrentIdToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers });
+  } catch {
+    throw new Error(
+      mutation
+        ? 'Could not save — check your connection and try again.'
+        : 'Could not reach the server — check your connection and try again.',
+    );
+  }
+
+  let json: Record<string, unknown> = {};
+  try {
+    json = (await response.json()) as Record<string, unknown>;
+  } catch {
+    json = {};
+  }
+
+  if (!response.ok) {
+    const msg =
+      typeof json.error === 'string' && json.error
+        ? json.error
+        : mutation
+          ? 'Could not save — please check your input and try again.'
+          : 'Request failed. Please try again.';
+    throw new ApiRequestError(
+      msg,
+      response.status,
+      typeof json.code === 'string' ? json.code : undefined,
+      typeof json.configured === 'boolean' ? json.configured : undefined,
+    );
+  }
+
+  return json as T;
 }
 
-export function saveSettings(settings: AppSettings): AppSettings {
-  const db = readDb();
-  writeDb({ ...db, settings });
-  return settings;
+export async function checkHealth(): Promise<{
+  status: string;
+  firebaseConfigured: boolean;
+  error: string | null;
+}> {
+  return apiFetch('/api/health', { skipAuth: true, isMutation: false });
 }
 
-// Claims
-export function getClaims(): Claim[] {
-  return readDb().claims;
+export async function getOrgOptions(): Promise<OrgOptions> {
+  return apiFetch('/api/public/org-options', { skipAuth: true, isMutation: false });
 }
 
-export function getClaimById(id: string): Claim | undefined {
-  return readDb().claims.find((c) => c.id === id);
+export async function getMe(): Promise<{
+  auth: { uid: string; email: string; emailVerified: boolean };
+  user: User | null;
+}> {
+  return apiFetch('/api/me', { isMutation: false });
 }
 
-export function saveClaim(claim: Claim): Claim {
-  const db = readDb();
-  const exists = db.claims.some((c) => c.id === claim.id);
-  const claims = exists
-    ? db.claims.map((c) => (c.id === claim.id ? claim : c))
-    : [claim, ...db.claims];
-  writeDb({ ...db, claims });
-  return claim;
+export async function submitSignup(payload: {
+  fullName: string;
+  icOrStaffNo: string;
+  mobile: string;
+  companyId: string;
+  departmentId: string;
+  bankName: string;
+  bankAccountHolder: string;
+  bankAccountNo: string;
+}): Promise<User> {
+  const res = await apiFetch<{ user: User }>('/api/signup', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.user;
 }
 
-// Payment Vouchers
-export function getPaymentVouchers(): PaymentVoucher[] {
-  return readDb().paymentVouchers;
+export async function getBootstrap(): Promise<PortalDatabase> {
+  return apiFetch<PortalDatabase>('/api/bootstrap', { isMutation: false });
 }
 
-export function savePaymentVoucher(pv: PaymentVoucher): PaymentVoucher {
-  const db = readDb();
-  const exists = db.paymentVouchers.some((p) => p.id === pv.id);
-  const paymentVouchers = exists
-    ? db.paymentVouchers.map((p) => (p.id === pv.id ? pv : p))
-    : [pv, ...db.paymentVouchers];
-  writeDb({ ...db, paymentVouchers });
-  return pv;
+export async function saveOrSubmitClaim(params: {
+  existingClaimId?: string;
+  draftClaimId?: string;
+  title: string;
+  claimMonth: string;
+  lines: ClaimLine[];
+  submit: boolean;
+}): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>('/api/claims', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+  return res.claim;
 }
 
-// Audit Trail (append-only)
-export function getAuditLogs(): AuditLogEntry[] {
-  return readDb().auditLogs;
+export async function uploadClaimAttachment(params: {
+  claimId: string;
+  lineId: string;
+  file: File;
+  parseAi?: boolean;
+  categories?: string[];
+}): Promise<{ attachment: Attachment; aiData: AIExtractedData | null; aiError?: string }> {
+  const formData = new FormData();
+  formData.append('file', params.file);
+  if (params.parseAi) {
+    formData.append('parseAi', 'true');
+  }
+  if (params.categories) {
+    formData.append('categories', JSON.stringify(params.categories));
+  }
+  return apiFetch(
+    `/api/claims/${encodeURIComponent(params.claimId)}/lines/${encodeURIComponent(params.lineId)}/attachments`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
 }
 
-export function appendAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { timestamp?: string }): AuditLogEntry {
-  const db = readDb();
-  const full: AuditLogEntry = {
-    ...entry,
-    id: uid('aud'),
-    timestamp: entry.timestamp || new Date().toISOString(),
+export async function fetchAuthenticatedBlobUrl(
+  apiPath: string,
+): Promise<{ url: string; contentType: string }> {
+  const token = await getCurrentIdToken();
+  const headers = new Headers();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const response = await fetch(apiPath, { headers });
+  if (!response.ok) {
+    throw new Error('Unable to load protected file.');
+  }
+  const blob = await response.blob();
+  return {
+    url: URL.createObjectURL(blob),
+    contentType: response.headers.get('Content-Type') || blob.type || 'application/octet-stream',
   };
-  writeDb({
-    ...db,
-    auditLogs: [full, ...db.auditLogs],
-  });
-  return full;
 }
 
-// Notifications
-export function getNotificationsForUser(userId: string): AppNotification[] {
-  return readDb().notifications.filter((n) => n.userId === userId);
+export async function approveClaimStep(
+  claimId: string,
+  comment?: string,
+  lineDecisions?: Record<string, LineAmountDecisionInput | undefined>,
+): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>(
+    `/api/claims/${encodeURIComponent(claimId)}/approve`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ comment, lineDecisions }),
+    },
+  );
+  return res.claim;
 }
 
-export function addNotification(
-  notif: Omit<AppNotification, 'id' | 'createdAt' | 'read'>,
-): AppNotification {
-  const db = readDb();
-  const full: AppNotification = {
-    ...notif,
-    id: uid('ntf'),
-    read: false,
-    createdAt: new Date().toISOString(),
-  };
-  writeDb({
-    ...db,
-    notifications: [full, ...db.notifications],
-  });
-  return full;
+export async function returnClaimStep(claimId: string, comment: string): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>(
+    `/api/claims/${encodeURIComponent(claimId)}/return`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ comment }),
+    },
+  );
+  return res.claim;
 }
 
-export function markNotificationRead(id: string): void {
-  const db = readDb();
-  writeDb({
-    ...db,
-    notifications: db.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+export async function rejectClaimStep(claimId: string, reason: string): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>(
+    `/api/claims/${encodeURIComponent(claimId)}/reject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+  );
+  return res.claim;
+}
+
+export async function withdrawClaim(claimId: string, reason?: string): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>(
+    `/api/claims/${encodeURIComponent(claimId)}/withdraw`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+  );
+  return res.claim;
+}
+
+export async function updateClaimLineGL(
+  claimId: string,
+  lineId: string,
+  glAccountId: string,
+): Promise<Claim> {
+  const res = await apiFetch<{ claim: Claim }>(
+    `/api/claims/${encodeURIComponent(claimId)}/lines/${encodeURIComponent(lineId)}/gl`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ glAccountId }),
+    },
+  );
+  return res.claim;
+}
+
+export async function recordPaymentAndIssuePV(params: {
+  claimIds: string[];
+  paidDate: string;
+  paymentMethod: PaymentMethod;
+  paymentReference: string;
+  payingBankAccount: string;
+  replacesPvId?: string;
+}): Promise<PaymentVoucher> {
+  const res = await apiFetch<{ pv: PaymentVoucher }>('/api/payments', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+  return res.pv;
+}
+
+export async function cancelPVAndOptionallyReplace(params: {
+  pvId: string;
+  reason: string;
+  issueReplacement: boolean;
+  paidDate?: string;
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  payingBankAccount?: string;
+}): Promise<{ cancelledPv: PaymentVoucher; replacementPv?: PaymentVoucher }> {
+  const { pvId, ...rest } = params;
+  return apiFetch(`/api/pvs/${encodeURIComponent(pvId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify(rest),
   });
 }
 
-export function markAllNotificationsRead(userId: string): void {
-  const db = readDb();
-  writeDb({
-    ...db,
-    notifications: db.notifications.map((n) =>
-      n.userId === userId ? { ...n, read: true } : n,
-    ),
+export async function updateOwnBankDetails(payload: {
+  bankName: string;
+  bankAccountHolder: string;
+  bankAccountNo: string;
+}): Promise<User> {
+  const res = await apiFetch<{ user: User }>('/api/profile/bank-details', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
+  return res.user;
+}
+
+export async function verifyBankDetails(userId: string, approve: boolean): Promise<User> {
+  const res = await apiFetch<{ user: User }>(
+    `/api/bank-details/${encodeURIComponent(userId)}/verify`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ approve }),
+    },
+  );
+  return res.user;
+}
+
+export async function adminApproveOrRejectSignup(
+  userId: string,
+  approve: boolean,
+): Promise<User> {
+  const res = await apiFetch<{ user: User }>(
+    `/api/admin/signups/${encodeURIComponent(userId)}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ approve }),
+    },
+  );
+  return res.user;
+}
+
+export async function adminUpdateUser(
+  userId: string,
+  payload: {
+    companyId: string;
+    departmentId: string;
+    roles: Role[];
+    status: User['status'];
+    assignAsDeptHod?: boolean;
+  },
+): Promise<User> {
+  const res = await apiFetch<{ user: User }>(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.user;
+}
+
+export async function adminSaveCompany(
+  companyId: string,
+  payload: Partial<Company>,
+): Promise<Company> {
+  const res = await apiFetch<{ company: Company }>(
+    `/api/admin/companies/${encodeURIComponent(companyId)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.company;
+}
+
+export async function adminUploadCompanyLogo(
+  companyId: string,
+  file: File,
+): Promise<Company> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiFetch<{ company: Company }>(
+    `/api/admin/companies/${encodeURIComponent(companyId)}/logo`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+  return res.company;
+}
+
+export async function adminSaveSettings(
+  settings: AppSettings,
+  categories: Category[],
+): Promise<{ settings: AppSettings; categories: Category[] }> {
+  return apiFetch('/api/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ settings, categories }),
+  });
+}
+
+export async function adminCreateGLAccount(payload: {
+  companyId: string;
+  code: string;
+  name: string;
+}): Promise<GLAccount> {
+  const res = await apiFetch<{ account: GLAccount }>('/api/admin/gl-accounts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.account;
+}
+
+export async function adminToggleGLAccount(glId: string): Promise<GLAccount> {
+  const res = await apiFetch<{ account: GLAccount }>(
+    `/api/admin/gl-accounts/${encodeURIComponent(glId)}/toggle`,
+    {
+      method: 'PATCH',
+    },
+  );
+  return res.account;
+}
+
+export async function adminSaveCategoryGLMapping(
+  mapping: CategoryGLMapping,
+): Promise<CategoryGLMapping> {
+  const res = await apiFetch<{ mapping: CategoryGLMapping }>(
+    '/api/admin/category-gl-mappings',
+    {
+      method: 'PUT',
+      body: JSON.stringify(mapping),
+    },
+  );
+  return res.mapping;
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await apiFetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'POST',
+  });
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await apiFetch('/api/notifications/read-all', {
+    method: 'POST',
+  });
+}
+
+// PWA install banner dismissal preference (pure UI preference, 30 days)
+export function isInstallBannerDismissed(): boolean {
+  try {
+    const raw = window.localStorage.getItem(INSTALL_DISMISS_KEY);
+    if (!raw) return false;
+    const until = Number(raw);
+    return isInstallDismissalActive(until, Date.now());
+  } catch {
+    return false;
+  }
+}
+
+export function dismissInstallBanner(durationMs: number = INSTALL_BANNER_DISMISS_MS): void {
+  try {
+    const until = Date.now() + durationMs;
+    window.localStorage.setItem(INSTALL_DISMISS_KEY, String(until));
+  } catch {
+    // ignore storage errors
+  }
 }

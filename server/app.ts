@@ -1,0 +1,891 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import multer, { MulterError } from 'multer';
+import type { Attachment, StoredAttachmentRecord, User } from '../src/types';
+import { canAccessAdmin, canEditClaim, canViewClaim } from '../src/domain/permissions';
+import { getFirebaseServerStatus } from './firebaseAdmin';
+import {
+  FirestoreAuthAdminService,
+  FirestoreRepository,
+  FirestoreStorageService,
+  makeServerUid,
+  type AuthAdminService,
+  type ClaimsRepository,
+  type DecodedAuthUser,
+  type StorageService,
+} from './repository';
+import { parseReceiptBuffer } from './receiptParser';
+import {
+  adminApproveOrRejectSignupServer,
+  adminCreateGLAccountServer,
+  adminSaveCategoryGLMappingServer,
+  adminSaveCompanyServer,
+  adminSaveSettingsAndCategoriesServer,
+  adminSetCompanyLogoServer,
+  adminToggleGLAccountServer,
+  adminUpdateUserServer,
+  approveClaimStepServer,
+  cancelPVAndOptionallyReplaceServer,
+  getBootstrapForUser,
+  HttpError,
+  recordPaymentAndIssuePVServer,
+  registerStaffSignup,
+  rejectClaimStepServer,
+  returnClaimStepServer,
+  saveOrSubmitClaimServer,
+  updateClaimLineGLServer,
+  updateOwnBankDetailsServer,
+  verifyBankDetailsServer,
+  withdrawClaimServer,
+} from './workflow';
+
+export interface ApiDependencies {
+  repo: ClaimsRepository;
+  storage: StorageService;
+  authAdmin: AuthAdminService;
+  getConfigError: () => string | null;
+}
+
+interface AuthedRequest extends Request {
+  authUser?: DecodedAuthUser;
+  actor?: User;
+}
+
+const ALLOWED_RECEIPT_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+
+const ALLOWED_LOGO_MIMES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+};
+
+const receiptUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+function sanitizeIdSegment(input: string): string {
+  return String(input || '').replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function sanitizeFileName(input: string): string {
+  const base = String(input || 'file').split(/[/\\]/).pop() || 'file';
+  return base.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'file';
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+function asyncHandler(
+  fn: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void>,
+) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+export function createProductionDependencies(): ApiDependencies {
+  return {
+    repo: new FirestoreRepository(),
+    storage: new FirestoreStorageService(),
+    authAdmin: new FirestoreAuthAdminService(),
+    getConfigError: () => getFirebaseServerStatus().error,
+  };
+}
+
+export function createApiRouter(deps: ApiDependencies): express.Router {
+  const router = express.Router();
+
+  // Health endpoint always responds even if Firebase is not configured
+  router.get('/health', (_req, res) => {
+    const configError = deps.getConfigError();
+    res.json({
+      status: 'ok',
+      firebaseConfigured: !configError,
+      error: configError,
+    });
+  });
+
+  // Require Firebase configuration for all other API routes
+  router.use((_req, res, next) => {
+    const configError = deps.getConfigError();
+    if (configError) {
+      res.status(503).json({
+        configured: false,
+        error: configError,
+      });
+      return;
+    }
+    next();
+  });
+
+  const requireAuth = asyncHandler(async (req, res, next) => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required. Please sign in.' });
+      return;
+    }
+    try {
+      req.authUser = await deps.authAdmin.verifyIdToken(token);
+      next();
+    } catch {
+      res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+    }
+  });
+
+  const requireActiveUser = asyncHandler(async (req, res, next) => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required. Please sign in.' });
+      return;
+    }
+    let decoded: DecodedAuthUser;
+    try {
+      decoded = await deps.authAdmin.verifyIdToken(token);
+    } catch {
+      res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+      return;
+    }
+
+    req.authUser = decoded;
+
+    if (!decoded.emailVerified) {
+      res.status(403).json({
+        code: 'EMAIL_NOT_VERIFIED',
+        error: 'Please verify your email address before accessing the portal.',
+      });
+      return;
+    }
+
+    let user = await deps.repo.getUserById(decoded.uid);
+    if (!user) {
+      res.status(403).json({
+        code: 'PROFILE_NOT_FOUND',
+        error: 'Account profile not found. Please complete staff sign-up.',
+      });
+      return;
+    }
+
+    if (!user.emailVerified) {
+      user = await deps.repo.runTransaction(async (tx) => {
+        const current = await tx.getUser(decoded.uid);
+        if (!current) return user!;
+        const synced = { ...current, emailVerified: true };
+        tx.setUser(synced);
+        return synced;
+      });
+    }
+
+    if (user.status === 'PENDING_APPROVAL') {
+      res.status(403).json({
+        code: 'PENDING_APPROVAL',
+        error: 'Your account is awaiting Admin approval. You will be able to access the portal once approved.',
+      });
+      return;
+    }
+
+    if (user.status !== 'ACTIVE') {
+      res.status(403).json({
+        code: 'ACCOUNT_DISABLED',
+        error: 'This account is not active. Please contact your Portal Admin.',
+      });
+      return;
+    }
+
+    req.actor = user;
+    next();
+  });
+
+  // Unauthenticated public reference options needed on Staff Sign-up form
+  router.get(
+    '/public/org-options',
+    asyncHandler(async (_req, res) => {
+      let companies = await deps.repo.getAllCompanies();
+      if (companies.length === 0) {
+        await deps.repo.ensureReferenceDataSeeded();
+        companies = await deps.repo.getAllCompanies();
+      }
+      const [departments, settings] = await Promise.all([
+        deps.repo.getAllDepartments(),
+        deps.repo.getSettings(),
+      ]);
+      res.json({
+        companies: companies.map((c) => ({
+          id: c.id,
+          name: c.name,
+          pvPrefix: c.pvPrefix,
+        })),
+        departments: departments.map((d) => ({
+          id: d.id,
+          companyId: d.companyId,
+          name: d.name,
+        })),
+        allowedEmailDomains: settings.allowedEmailDomains || [],
+      });
+    }),
+  );
+
+  // Authenticated profile check (allowed even before email verification / admin approval)
+  router.get(
+    '/me',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const auth = req.authUser!;
+      let user = await deps.repo.getUserById(auth.uid);
+      if (user && auth.emailVerified && !user.emailVerified) {
+        user = await deps.repo.runTransaction(async (tx) => {
+          const cur = await tx.getUser(auth.uid);
+          if (!cur) return user;
+          const synced = { ...cur, emailVerified: true };
+          tx.setUser(synced);
+          return synced;
+        });
+      }
+      res.json({ auth, user });
+    }),
+  );
+
+  // Staff sign-up registration (creates PENDING_APPROVAL user document keyed by Firebase Auth UID)
+  router.post(
+    '/signup',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const user = await registerStaffSignup(deps.repo, req.authUser!, req.body || {});
+      res.status(201).json({ user });
+    }),
+  );
+
+  // Role-scoped bootstrap payload
+  router.get(
+    '/bootstrap',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const snapshot = await getBootstrapForUser(deps.repo, req.actor!);
+      res.json(snapshot);
+    }),
+  );
+
+  // Gemini Flash receipt extraction endpoint
+  router.post(
+    '/parse-receipt',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const { base64Data, mimeType, categories } = (req.body || {}) as {
+        base64Data?: string;
+        mimeType?: string;
+        categories?: string[];
+      };
+
+      if (!base64Data || typeof base64Data !== 'string') {
+        throw new HttpError(400, 'Receipt file data is required.');
+      }
+
+      const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+      const buffer = Buffer.from(cleanBase64, 'base64');
+      if (buffer.length === 0) {
+        throw new HttpError(400, 'Receipt file data is empty.');
+      }
+      if (buffer.length > 10 * 1024 * 1024) {
+        throw new HttpError(413, 'Receipt file exceeds the 10 MB limit.');
+      }
+
+      const data = await parseReceiptBuffer({
+        buffer,
+        mimeType: mimeType || 'image/jpeg',
+        categories,
+      });
+      res.json({ data });
+    }),
+  );
+
+  // Claims CRUD & workflow transitions
+  router.post(
+    '/claims',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const claim = await saveOrSubmitClaimServer(deps.repo, {
+        existingClaimId: body.existingClaimId,
+        draftClaimId: body.draftClaimId,
+        employee: req.actor!,
+        title: String(body.title || ''),
+        claimMonth: String(body.claimMonth || ''),
+        lines: Array.isArray(body.lines) ? body.lines : [],
+        submit: Boolean(body.submit),
+      });
+      res.json({ claim });
+    }),
+  );
+
+  router.post(
+    '/claims/:id/approve',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const claim = await approveClaimStepServer(
+        deps.repo,
+        req.params.id,
+        req.actor!,
+        req.body?.comment,
+        req.body?.lineDecisions,
+      );
+      res.json({ claim });
+    }),
+  );
+
+  router.post(
+    '/claims/:id/return',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const claim = await returnClaimStepServer(
+        deps.repo,
+        req.params.id,
+        req.actor!,
+        String(req.body?.comment || ''),
+      );
+      res.json({ claim });
+    }),
+  );
+
+  router.post(
+    '/claims/:id/reject',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const claim = await rejectClaimStepServer(
+        deps.repo,
+        req.params.id,
+        req.actor!,
+        String(req.body?.reason ?? req.body?.comment ?? ''),
+      );
+      res.json({ claim });
+    }),
+  );
+
+  router.post(
+    '/claims/:id/withdraw',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const claim = await withdrawClaimServer(
+        deps.repo,
+        req.params.id,
+        req.actor!,
+        req.body?.reason ?? req.body?.comment,
+      );
+      res.json({ claim });
+    }),
+  );
+
+  router.patch(
+    '/claims/:id/lines/:lineId/gl',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const claim = await updateClaimLineGLServer(
+        deps.repo,
+        req.params.id,
+        req.params.lineId,
+        String(req.body?.glAccountId || ''),
+        req.actor!,
+      );
+      res.json({ claim });
+    }),
+  );
+
+  // Receipt file upload to Cloud Storage + optional Gemini Flash extraction
+  router.post(
+    '/claims/:claimId/lines/:lineId/attachments',
+    requireActiveUser,
+    receiptUpload.single('file'),
+    asyncHandler(async (req, res) => {
+      const actor = req.actor!;
+      const claimId = sanitizeIdSegment(req.params.claimId);
+      const lineId = sanitizeIdSegment(req.params.lineId);
+
+      if (!claimId || !lineId) {
+        throw new HttpError(400, 'Invalid claim or line identifier.');
+      }
+      if (!req.file) {
+        throw new HttpError(400, 'Receipt file is required.');
+      }
+
+      const normalizedMime = (req.file.mimetype || '').toLowerCase();
+      if (!ALLOWED_RECEIPT_MIMES.has(normalizedMime)) {
+        throw new HttpError(
+          400,
+          'Unsupported file format. Please upload a JPG, PNG, WebP, or PDF receipt.',
+        );
+      }
+
+      const existingClaim = await deps.repo.getClaimById(claimId);
+      if (existingClaim && !canEditClaim(actor, existingClaim)) {
+        throw new HttpError(403, 'You cannot upload receipts to this claim.');
+      }
+
+      const attachmentId = makeServerUid('att');
+      const safeFileName = sanitizeFileName(req.file.originalname);
+      const storagePath = `receipts/${actor.companyId}/${claimId}/${lineId}/${attachmentId}-${safeFileName}`;
+      const contentType = normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime;
+
+      await deps.storage.uploadFile(storagePath, req.file.buffer, contentType);
+
+      const now = new Date().toISOString();
+      const attachment: Attachment = {
+        id: attachmentId,
+        fileName: safeFileName,
+        mimeType: contentType,
+        storagePath,
+        sizeBytes: req.file.size,
+        uploadedAt: now,
+      };
+
+      const record: StoredAttachmentRecord = {
+        ...attachment,
+        claimId,
+        lineId,
+        companyId: existingClaim?.companyId || actor.companyId,
+        uploadedByUserId: actor.id,
+      };
+
+      await deps.repo.runTransaction(async (tx) => {
+        tx.setAttachmentRecord(record);
+        const latestClaim = await tx.getClaim(claimId);
+        if (latestClaim) {
+          if (!canEditClaim(actor, latestClaim)) {
+            throw new HttpError(403, 'You cannot upload receipts to this claim.');
+          }
+          const hasLine = latestClaim.lines.some((l) => l.id === lineId);
+          if (hasLine) {
+            tx.setClaim({
+              ...latestClaim,
+              lines: latestClaim.lines.map((l) =>
+                l.id === lineId
+                  ? { ...l, attachments: [...l.attachments, attachment], noReceipt: false }
+                  : l,
+              ),
+              updatedAt: now,
+            });
+          }
+        }
+      });
+
+      const parseAi = req.body?.parseAi === 'true' || req.body?.parseAi === true;
+      let aiData = null;
+      let aiError: string | undefined;
+
+      if (parseAi) {
+        try {
+          let categories: string[] | undefined;
+          if (typeof req.body?.categories === 'string' && req.body.categories.trim()) {
+            try {
+              const parsedCats = JSON.parse(req.body.categories);
+              if (Array.isArray(parsedCats)) categories = parsedCats.map(String);
+            } catch {
+              // ignore malformed categories list; fallback to repo categories
+            }
+          }
+          if (!categories) {
+            const allCats = await deps.repo.getCategories();
+            categories = allCats.filter((c) => c.active).map((c) => c.name);
+          }
+          aiData = await parseReceiptBuffer({
+            buffer: req.file.buffer,
+            mimeType: contentType,
+            categories,
+          });
+        } catch (err: unknown) {
+          aiError =
+            (err as Error)?.message ||
+            'Unable to read receipt automatically. You can fill in the expense line manually.';
+        }
+      }
+
+      res.status(201).json({ attachment, aiData, aiError });
+    }),
+  );
+
+  // Authenticated receipt file download
+  router.get(
+    '/files/:attachmentId',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const actor = req.actor!;
+      const attachmentId = sanitizeIdSegment(req.params.attachmentId);
+      const record = await deps.repo.getAttachmentRecord(attachmentId);
+      if (!record) {
+        throw new HttpError(404, 'Receipt file not found.');
+      }
+
+      const claim = await deps.repo.getClaimById(record.claimId);
+      if (claim) {
+        if (!canViewClaim(actor, claim)) {
+          throw new HttpError(403, 'You are not authorized to view this receipt.');
+        }
+      } else if (record.uploadedByUserId !== actor.id) {
+        throw new HttpError(403, 'You are not authorized to view this draft receipt.');
+      }
+
+      const file = await deps.storage.downloadFile(record.storagePath);
+      if (!file) {
+        throw new HttpError(404, 'Stored receipt file could not be found.');
+      }
+
+      res.setHeader('Content-Type', file.contentType || record.mimeType);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.send(file.buffer);
+    }),
+  );
+
+  // Authenticated company letterhead logo download
+  router.get(
+    '/companies/:companyId/logo',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const companyId = sanitizeIdSegment(req.params.companyId);
+      const companies = await deps.repo.getAllCompanies();
+      const company = companies.find((c) => c.id === companyId);
+      if (!company) {
+        throw new HttpError(404, 'Company not found.');
+      }
+
+      const candidatePaths = [
+        company.logoStoragePath,
+        `logos/${companyId}.png`,
+        `logos/${companyId}.jpg`,
+        `logos/${companyId}.webp`,
+        `logos/${companyId}.svg`,
+      ].filter((p): p is string => Boolean(p));
+
+      for (const p of candidatePaths) {
+        const file = await deps.storage.downloadFile(p);
+        if (file) {
+          res.setHeader('Content-Type', file.contentType || 'image/png');
+          res.setHeader('Cache-Control', 'private, max-age=300');
+          res.send(file.buffer);
+          return;
+        }
+      }
+
+      throw new HttpError(404, 'Company logo not found.');
+    }),
+  );
+
+  // Payments & Payment Vouchers
+  router.post(
+    '/payments',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const pv = await recordPaymentAndIssuePVServer(deps.repo, {
+        claimIds: Array.isArray(body.claimIds) ? body.claimIds : [],
+        paidDate: String(body.paidDate || ''),
+        paymentMethod: body.paymentMethod,
+        paymentReference: String(body.paymentReference || ''),
+        payingBankAccount: String(body.payingBankAccount || ''),
+        actor: req.actor!,
+        replacesPvId: body.replacesPvId,
+      });
+      res.status(201).json({ pv });
+    }),
+  );
+
+  router.post(
+    '/pvs/:id/cancel',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const result = await cancelPVAndOptionallyReplaceServer(deps.repo, {
+        pvId: req.params.id,
+        reason: String(body.reason || ''),
+        issueReplacement: Boolean(body.issueReplacement),
+        paidDate: body.paidDate,
+        paymentMethod: body.paymentMethod,
+        paymentReference: body.paymentReference,
+        payingBankAccount: body.payingBankAccount,
+        actor: req.actor!,
+      });
+      res.json(result);
+    }),
+  );
+
+  // Profile bank detail change & CFO Office verification
+  router.post(
+    '/profile/bank-details',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const user = await updateOwnBankDetailsServer(deps.repo, req.actor!, {
+        bankName: String(req.body?.bankName || ''),
+        bankAccountHolder: String(req.body?.bankAccountHolder || ''),
+        bankAccountNo: String(req.body?.bankAccountNo || ''),
+      });
+      res.json({ user });
+    }),
+  );
+
+  router.post(
+    '/bank-details/:userId/verify',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const user = await verifyBankDetailsServer(
+        deps.repo,
+        req.actor!,
+        req.params.userId,
+        Boolean(req.body?.approve),
+      );
+      res.json({ user });
+    }),
+  );
+
+  // Admin endpoints
+  router.post(
+    '/admin/signups/:id',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const user = await adminApproveOrRejectSignupServer(
+        deps.repo,
+        deps.authAdmin,
+        req.actor!,
+        req.params.id,
+        Boolean(req.body?.approve),
+      );
+      res.json({ user });
+    }),
+  );
+
+  router.patch(
+    '/admin/users/:id',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const user = await adminUpdateUserServer(
+        deps.repo,
+        deps.authAdmin,
+        req.actor!,
+        req.params.id,
+        {
+          companyId: String(body.companyId || ''),
+          departmentId: String(body.departmentId || ''),
+          roles: Array.isArray(body.roles) ? body.roles : ['EMPLOYEE'],
+          status: body.status,
+          assignAsDeptHod: Boolean(body.assignAsDeptHod),
+        },
+      );
+      res.json({ user });
+    }),
+  );
+
+  router.put(
+    '/admin/companies/:id',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const company = await adminSaveCompanyServer(
+        deps.repo,
+        req.actor!,
+        req.params.id,
+        req.body || {},
+      );
+      res.json({ company });
+    }),
+  );
+
+  router.post(
+    '/admin/companies/:id/logo',
+    requireActiveUser,
+    logoUpload.single('file'),
+    asyncHandler(async (req, res) => {
+      if (!canAccessAdmin(req.actor!)) {
+        throw new HttpError(403, 'Administrator access is required.');
+      }
+      if (!req.file) {
+        throw new HttpError(400, 'Logo image file is required.');
+      }
+      const mime = (req.file.mimetype || '').toLowerCase();
+      const ext = ALLOWED_LOGO_MIMES[mime];
+      if (!ext) {
+        throw new HttpError(400, 'Logo must be a JPG, PNG, WebP, or SVG image.');
+      }
+      const companyId = sanitizeIdSegment(req.params.id);
+      const storagePath = `logos/${companyId}.${ext}`;
+      await deps.storage.uploadFile(storagePath, req.file.buffer, mime);
+      const logoUrl = `/api/companies/${companyId}/logo?v=${Date.now()}`;
+      const company = await adminSetCompanyLogoServer(
+        deps.repo,
+        req.actor!,
+        companyId,
+        logoUrl,
+        storagePath,
+      );
+      res.json({ company });
+    }),
+  );
+
+  router.put(
+    '/admin/settings',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const result = await adminSaveSettingsAndCategoriesServer(deps.repo, req.actor!, {
+        settings: req.body?.settings || {},
+        categories: req.body?.categories || [],
+      });
+      res.json(result);
+    }),
+  );
+
+  // GL accounts & mappings (CFO Office)
+  router.post(
+    '/admin/gl-accounts',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const account = await adminCreateGLAccountServer(deps.repo, req.actor!, {
+        companyId: String(req.body?.companyId || ''),
+        code: String(req.body?.code || ''),
+        name: String(req.body?.name || ''),
+      });
+      res.status(201).json({ account });
+    }),
+  );
+
+  router.patch(
+    '/admin/gl-accounts/:id/toggle',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const account = await adminToggleGLAccountServer(deps.repo, req.actor!, req.params.id);
+      res.json({ account });
+    }),
+  );
+
+  router.put(
+    '/admin/category-gl-mappings',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const mapping = await adminSaveCategoryGLMappingServer(deps.repo, req.actor!, {
+        companyId: String(req.body?.companyId || ''),
+        categoryId: String(req.body?.categoryId || ''),
+        glAccountId: String(req.body?.glAccountId || ''),
+      });
+      res.json({ mapping });
+    }),
+  );
+
+  // Notifications
+  router.post(
+    '/notifications/:id/read',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const actor = req.actor!;
+      await deps.repo.runTransaction(async (tx) => {
+        const notif = await tx.getNotification(req.params.id);
+        if (!notif) throw new HttpError(404, 'Notification not found.');
+        if (notif.userId !== actor.id) {
+          throw new HttpError(403, 'Cannot mark another user’s notification as read.');
+        }
+        tx.setNotification({ ...notif, read: true });
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  router.post(
+    '/notifications/read-all',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const actor = req.actor!;
+      await deps.repo.runTransaction(async (tx) => {
+        const list = await tx.getNotificationsForUser(actor.id);
+        for (const n of list) {
+          if (!n.read) {
+            tx.setNotification({ ...n, read: true });
+          }
+        }
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  // Central API error handler
+  router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({ error: 'Uploaded file exceeds the maximum allowed size.' });
+        return;
+      }
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    const code = (err as { code?: number | string })?.code;
+    const message = String((err as Error)?.message || '');
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || '(unset)';
+
+    if (
+      message.includes('API has not been used') ||
+      message.includes('it is disabled') ||
+      message.includes('SERVICE_DISABLED')
+    ) {
+      console.error('[api] firestore api disabled error:', message);
+      res.status(503).json({
+        error: `Cloud Firestore API is disabled on project "${projectId}". Enable Firestore in Firebase Console or Google Cloud Console.`,
+      });
+      return;
+    }
+    if (
+      code === 7 ||
+      message.includes('PERMISSION_DENIED') ||
+      message.includes('Missing or insufficient permissions')
+    ) {
+      console.error('[api] firestore permission error:', message);
+      res.status(503).json({
+        error: `Firestore permission denied on project "${projectId}". Verify that the preview/runtime service account has roles/datastore.user on this project.`,
+      });
+      return;
+    }
+    if (code === 5 || message.includes('NOT_FOUND') || message.includes('does not exist')) {
+      console.error('[api] firestore not found error:', message);
+      res.status(503).json({
+        error: `Firestore database not found on project "${projectId}". Create a Native mode Firestore database in Firebase Console.`,
+      });
+      return;
+    }
+    if (
+      code === 16 ||
+      message.includes('UNAUTHENTICATED') ||
+      message.includes('Could not load the default credentials')
+    ) {
+      console.error('[api] google cloud auth error:', message);
+      res.status(503).json({
+        error:
+          'Google Cloud Application Default Credentials are missing or unauthorized for this project.',
+      });
+      return;
+    }
+
+    console.error('[api] unhandled error:', err);
+    res.status(500).json({ error: 'Internal server error. Please try again.' });
+  });
+
+  return router;
+}
+
+export function createServerApp(options?: { deps?: ApiDependencies }): express.Express {
+  const app = express();
+  app.use(express.json({ limit: '20mb' }));
+  const deps = options?.deps || createProductionDependencies();
+  app.use('/api', createApiRouter(deps));
+  return app;
+}

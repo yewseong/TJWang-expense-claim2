@@ -14,6 +14,7 @@ import {
 } from './StatusBadge';
 import { getOverLimitLines } from '../domain/approvedAmounts';
 import type { NavSection } from './AppShell';
+import { InstallAppBanner } from './PwaBanners';
 
 interface DashboardViewProps {
   currentUser: User;
@@ -74,6 +75,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
+      <InstallAppBanner />
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>

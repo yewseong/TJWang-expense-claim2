@@ -5,7 +5,6 @@ import { canActOnClaim, canWithdrawClaim, filterVisibleClaims } from './permissi
 function makeUser(overrides: Partial<User> & { id: string; roles: Role[] }): User {
   return {
     email: `${overrides.id}@wanggroup.my`,
-    password: 'demo',
     fullName: overrides.fullName ?? overrides.id.toUpperCase(),
     icOrStaffNo: `WG-${overrides.id}`,
     mobile: '012-0000000',
