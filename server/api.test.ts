@@ -32,6 +32,7 @@ async function createTestHarness(options?: {
   seedReference?: boolean;
   configError?: string | null;
   bootstrapAdminEmail?: string;
+  runtimeServiceAccount?: string | null;
 }): Promise<TestHarness> {
   const repo = new InMemoryRepository();
   const storage = new InMemoryStorageService();
@@ -48,6 +49,7 @@ async function createTestHarness(options?: {
       authAdmin,
       getConfigError: () => options?.configError ?? null,
       getBootstrapAdminEmail: () => (options?.bootstrapAdminEmail ?? '').trim(),
+      getRuntimeServiceAccount: async () => options?.runtimeServiceAccount ?? null,
     },
   });
 
@@ -1119,6 +1121,43 @@ describe('server API integration', () => {
     expect(previewAfter.data.alreadyPurged).toBe(true);
     expect(previewAfter.data.counts.users).toBe(0);
     expect(previewAfter.data.counts.claims).toBe(0);
+  });
+
+  it('reports runtime service account email on /api/health and differentiates GCP permission errors', async () => {
+    const harness = await createTestHarness({
+      runtimeServiceAccount: 'cloudrun-runtime@example.iam.gserviceaccount.com',
+    });
+
+    const health = await apiJson<{
+      status: string;
+      firebaseConfigured: boolean;
+      serviceAccountEmail: string | null;
+    }>(harness.baseUrl, '/api/health');
+    expect(health.status).toBe(200);
+    expect(health.data.serviceAccountEmail).toBe('cloudrun-runtime@example.iam.gserviceaccount.com');
+
+    // Simulate Firestore PERMISSION_DENIED
+    harness.repo.getAllCompanies = async () => {
+      const err = new Error('7 PERMISSION_DENIED: Missing or insufficient permissions.') as Error & {
+        code?: number;
+      };
+      err.code = 7;
+      throw err;
+    };
+    const fsErr = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(fsErr.status).toBe(503);
+    expect(fsErr.data.error).toContain('cloudrun-runtime@example.iam.gserviceaccount.com');
+    expect(fsErr.data.error).toContain('roles/datastore.user');
+
+    // Simulate Cloud Storage 403
+    harness.repo.getAllCompanies = async () => {
+      throw new Error('storage.googleapis.com: Caller does not have storage.objects.get access.');
+    };
+    const stErr = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(stErr.status).toBe(503);
+    expect(stErr.data.error).toContain('Cloud Storage permission denied');
+    expect(stErr.data.error).toContain('roles/storage.objectAdmin');
+    expect(stErr.data.error).toContain('cloudrun-runtime@example.iam.gserviceaccount.com');
   });
 });
 

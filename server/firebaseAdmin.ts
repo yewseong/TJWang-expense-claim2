@@ -72,3 +72,38 @@ export function getAdminBucket() {
   const bucketName = normalizeBucketName(process.env.FIREBASE_STORAGE_BUCKET!);
   return getStorage(app).bucket(bucketName);
 }
+
+let cachedServiceAccountEmailPromise: Promise<string | null> | null = null;
+
+/**
+ * Resolves the active GCE / Cloud Run runtime service account email from the
+ * metadata server (cached in memory). Returns null outside GCP.
+ */
+export function getRuntimeServiceAccountEmail(): Promise<string | null> {
+  if (cachedServiceAccountEmailPromise) {
+    return cachedServiceAccountEmailPromise;
+  }
+
+  cachedServiceAccountEmailPromise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1000);
+    try {
+      const res = await fetch(
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
+        {
+          headers: { 'Metadata-Flavor': 'Google' },
+          signal: controller.signal,
+        },
+      );
+      if (!res.ok) return null;
+      const email = (await res.text()).trim();
+      return email || null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  return cachedServiceAccountEmailPromise;
+}

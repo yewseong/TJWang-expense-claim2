@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import multer, { MulterError } from 'multer';
 import type { Attachment, StoredAttachmentRecord, User } from '../src/types/index.ts';
 import { canAccessAdmin, canEditClaim, canViewClaim } from '../src/domain/permissions.ts';
-import { getFirebaseServerStatus } from './firebaseAdmin.ts';
+import { getFirebaseServerStatus, getRuntimeServiceAccountEmail } from './firebaseAdmin.ts';
 import {
   FirestoreAuthAdminService,
   FirestoreRepository,
@@ -47,6 +47,7 @@ export interface ApiDependencies {
   authAdmin: AuthAdminService;
   getConfigError: () => string | null;
   getBootstrapAdminEmail?: () => string;
+  getRuntimeServiceAccount?: () => Promise<string | null>;
 }
 
 interface AuthedRequest extends Request {
@@ -111,6 +112,7 @@ export function createProductionDependencies(): ApiDependencies {
     authAdmin: new FirestoreAuthAdminService(),
     getConfigError: () => getFirebaseServerStatus().error,
     getBootstrapAdminEmail: () => (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim(),
+    getRuntimeServiceAccount: () => getRuntimeServiceAccountEmail(),
   };
 }
 
@@ -118,14 +120,21 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
   const router = express.Router();
 
   // Health endpoint always responds even if Firebase is not configured
-  router.get('/health', (_req, res) => {
-    const configError = deps.getConfigError();
-    res.json({
-      status: 'ok',
-      firebaseConfigured: !configError,
-      error: configError,
-    });
-  });
+  router.get(
+    '/health',
+    asyncHandler(async (_req, res) => {
+      const configError = deps.getConfigError();
+      const serviceAccountEmail = deps.getRuntimeServiceAccount
+        ? await deps.getRuntimeServiceAccount().catch(() => null)
+        : null;
+      res.json({
+        status: 'ok',
+        firebaseConfigured: !configError,
+        error: configError,
+        serviceAccountEmail,
+      });
+    }),
+  );
 
   // Require Firebase configuration for all other API routes
   router.use((_req, res, next) => {
@@ -881,42 +890,84 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
     }
     const code = (err as { code?: number | string })?.code;
     const message = String((err as Error)?.message || '');
+    const lowerMsg = message.toLowerCase();
     const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || '(unset)';
+    const bucketName = process.env.FIREBASE_STORAGE_BUCKET?.trim() || '(unset)';
 
-    if (
+    const isIdentityToolkit =
+      String(code || '').startsWith('auth/') ||
+      lowerMsg.includes('identitytoolkit') ||
+      lowerMsg.includes('identity toolkit');
+    const isStorage =
+      lowerMsg.includes('storage.googleapis.com') ||
+      lowerMsg.includes('storage.objects.') ||
+      (bucketName !== '(unset)' && message.includes(bucketName));
+
+    const isServiceDisabled =
       message.includes('API has not been used') ||
       message.includes('it is disabled') ||
-      message.includes('SERVICE_DISABLED')
-    ) {
-      console.error('[api] firestore api disabled error:', message);
-      res.status(503).json({
-        error: `Cloud Firestore API is disabled on project "${projectId}". Enable Firestore in Firebase Console or Google Cloud Console.`,
-      });
-      return;
-    }
-    if (
+      message.includes('SERVICE_DISABLED');
+    const isPermissionDenied =
       code === 7 ||
+      code === 403 ||
       message.includes('PERMISSION_DENIED') ||
-      message.includes('Missing or insufficient permissions')
-    ) {
-      console.error('[api] firestore permission error:', message);
-      res.status(503).json({
-        error: `Firestore permission denied on project "${projectId}". Verify that the preview/runtime service account has roles/datastore.user on this project.`,
-      });
+      message.includes('Missing or insufficient permissions') ||
+      lowerMsg.includes('does not have') ||
+      lowerMsg.includes('permission denied');
+    const isNotFound =
+      code === 5 || message.includes('NOT_FOUND') || message.includes('does not exist');
+    const isUnauthenticated =
+      code === 16 ||
+      message.includes('UNAUTHENTICATED') ||
+      message.includes('Could not load the default credentials');
+
+    if (isServiceDisabled || isPermissionDenied) {
+      Promise.resolve(deps.getRuntimeServiceAccount ? deps.getRuntimeServiceAccount() : null)
+        .catch(() => null)
+        .then((saEmail) => {
+          if (res.headersSent) return;
+          const saLabel = saEmail ? `service account "${saEmail}"` : 'the runtime service account';
+
+          if (isIdentityToolkit) {
+            console.error('[api] firebase auth admin error:', message);
+            res.status(503).json({
+              error: `Firebase Auth Admin (Identity Toolkit API) failed for ${saLabel} on project "${projectId}". Verify Identity Toolkit API is enabled and ${saLabel} has roles/firebaseauth.admin.`,
+            });
+            return;
+          }
+
+          if (isStorage) {
+            console.error('[api] cloud storage permission error:', message);
+            res.status(503).json({
+              error: `Cloud Storage permission denied on bucket "${bucketName}" (project "${projectId}") for ${saLabel}. Verify that ${saLabel} has roles/storage.objectAdmin on "${projectId}".`,
+            });
+            return;
+          }
+
+          if (isServiceDisabled) {
+            console.error('[api] firestore api disabled error:', message);
+            res.status(503).json({
+              error: `Cloud Firestore API is disabled on project "${projectId}". Enable Firestore in Firebase Console or Google Cloud Console.`,
+            });
+            return;
+          }
+
+          console.error('[api] firestore permission error:', message);
+          res.status(503).json({
+            error: `Firestore permission denied on project "${projectId}" for ${saLabel}. Verify that ${saLabel} has roles/datastore.user on "${projectId}".`,
+          });
+        });
       return;
     }
-    if (code === 5 || message.includes('NOT_FOUND') || message.includes('does not exist')) {
+
+    if (isNotFound) {
       console.error('[api] firestore not found error:', message);
       res.status(503).json({
         error: `Firestore database not found on project "${projectId}". Create a Native mode Firestore database in Firebase Console.`,
       });
       return;
     }
-    if (
-      code === 16 ||
-      message.includes('UNAUTHENTICATED') ||
-      message.includes('Could not load the default credentials')
-    ) {
+    if (isUnauthenticated) {
       console.error('[api] google cloud auth error:', message);
       res.status(503).json({
         error:
