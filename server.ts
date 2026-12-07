@@ -9,6 +9,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+const RECEIPT_MODEL = process.env.GEMINI_RECEIPT_MODEL?.trim() || 'gemini-4-hydrogen';
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -198,9 +199,10 @@ Instructions:
         ? base64Data.split(',')[1]
         : base64Data;
 
+      const supportsThinkingLevel = /^gemini-(3|4)/i.test(RECEIPT_MODEL);
       const response = await callWithRetry(() =>
         ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: RECEIPT_MODEL,
           contents: {
             parts: [
               {
@@ -215,9 +217,9 @@ Instructions:
           config: {
             responseMimeType: 'application/json',
             responseSchema: receiptResponseSchema,
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
-            },
+            ...(supportsThinkingLevel
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
           },
         }),
       );

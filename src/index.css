@@ -4,13 +4,38 @@
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: "Public Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Color Hunt Palette: #EFF0F4 (canvas), #D3D6DB (borders), #415F9D (accent), #233B6E (primary navy) */
+  --color-slate-50: #eff0f4;
+  --color-slate-100: #e5e7ed;
+  --color-slate-200: #d3d6db;
+  --color-slate-300: #bfc4cd;
+  --color-slate-400: #8e96a6;
+  --color-slate-500: #616b7e;
+  --color-slate-600: #495468;
+  --color-slate-700: #344056;
+  --color-slate-800: #22304b;
+  --color-slate-900: #162442;
+  --color-slate-950: #0e1930;
+
+  --color-teal-50: #eef1f7;
+  --color-teal-100: #dce2ef;
+  --color-teal-200: #c3cde2;
+  --color-teal-300: #9daed1;
+  --color-teal-400: #728bbf;
+  --color-teal-500: #5572ae;
+  --color-teal-600: #415f9d;
+  --color-teal-700: #415f9d;
+  --color-teal-800: #415f9d;
+  --color-teal-900: #233b6e;
+  --color-teal-950: #1a2d54;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: #162442;
+    background-color: #eff0f4;
   }
 
   h1, h2, h3, h4 {

@@ -56,7 +56,7 @@ function VoucherQrSvg({ value }: { value: string }) {
       className="border border-slate-300 bg-white p-1 shrink-0"
     >
       {cells.map((c, idx) => (
-        <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill="#0f172a" />
+        <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill="#233b6e" />
       ))}
     </svg>
   );

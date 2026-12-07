@@ -105,7 +105,7 @@ export function CompanyLogo({
   return (
     <div
       style={{ width: size, height: size }}
-      className="rounded border border-slate-300 bg-slate-900 text-white flex items-center justify-center font-mono font-semibold tracking-tight shrink-0 select-none"
+      className="rounded border border-teal-900 bg-teal-900 text-white flex items-center justify-center font-mono font-semibold tracking-tight shrink-0 select-none"
       aria-label={`${company?.name || 'Wang Group'} monogram`}
     >
       <span style={{ fontSize: Math.max(11, Math.round(size * 0.3)) }}>{prefix}</span>

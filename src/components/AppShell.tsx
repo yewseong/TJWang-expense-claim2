@@ -178,7 +178,7 @@ export function AppShell({
                   <span
                     className={`font-mono text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded ${
                       active
-                        ? 'bg-teal-800 text-white'
+                        ? 'bg-teal-700 text-white'
                         : 'bg-amber-100 text-amber-900'
                     }`}
                   >
@@ -251,7 +251,7 @@ export function AppShell({
                     {item.badge !== undefined && item.badge > 0 && (
                       <span
                         className={`font-mono text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded ${
-                          active ? 'bg-teal-800 text-white' : 'bg-amber-100 text-amber-900'
+                          active ? 'bg-teal-700 text-white' : 'bg-amber-100 text-amber-900'
                         }`}
                       >
                         {item.badge}
