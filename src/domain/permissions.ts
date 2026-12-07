@@ -1,0 +1,225 @@
+import type { Claim, PaymentVoucher, User } from '../types';
+import { getCurrentActiveStep } from './routing';
+
+export type ReportScope =
+  | 'MY_CLAIMS'
+  | 'PENDING_APPROVALS'
+  | 'CLAIMS_BREAKDOWN'
+  | 'SPEND_BY_GL'
+  | 'PV_REGISTER'
+  | 'JOURNAL_EXPORT';
+
+export function hasRole(user: User | null, role: User['roles'][number]): boolean {
+  if (!user) return false;
+  return user.roles.includes(role);
+}
+
+export function isGroupFinanceOrCfo(user: User | null): boolean {
+  return hasRole(user, 'CFO_OFFICE') || hasRole(user, 'GROUP_CFO');
+}
+
+/**
+ * Core claim visibility rule enforced across lists, details, and reports:
+ * - Own claims: always visible
+ * - CFO_OFFICE & GROUP_CFO: all companies
+ * - COMPANY_HEAD: ALL claims of their company ONLY, nothing from other companies
+ * - HOD: claims of their own department (within their company) ONLY
+ * - EMPLOYEE / ADMIN (without approver/finance roles): own claims only
+ */
+export function canViewClaim(user: User | null, claim: Claim): boolean {
+  if (!user) return false;
+  if (claim.employeeId === user.id) return true;
+  if (isGroupFinanceOrCfo(user)) return true;
+
+  // Alternate final approver assigned specifically to this claim
+  if (claim.routeSnapshot.some((s) => s.assignedUserId === user.id)) {
+    return true;
+  }
+
+  if (hasRole(user, 'COMPANY_HEAD') && claim.companyId === user.companyId) {
+    return true;
+  }
+
+  if (
+    hasRole(user, 'HOD') &&
+    claim.companyId === user.companyId &&
+    claim.departmentId === user.departmentId
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function filterVisibleClaims(user: User | null, claims: Claim[]): Claim[] {
+  if (!user) return [];
+  return claims.filter((c) => canViewClaim(user, c));
+}
+
+export function canViewPV(user: User | null, pv: PaymentVoucher): boolean {
+  if (!user) return false;
+  if (pv.employeeId === user.id) return true;
+  if (isGroupFinanceOrCfo(user)) return true;
+  if (hasRole(user, 'COMPANY_HEAD') && pv.companyId === user.companyId) return true;
+  if (
+    hasRole(user, 'HOD') &&
+    pv.companyId === user.companyId &&
+    pv.departmentId === user.departmentId
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function filterVisiblePVs(user: User | null, pvs: PaymentVoucher[]): PaymentVoucher[] {
+  if (!user) return [];
+  return pvs.filter((pv) => canViewPV(user, pv));
+}
+
+/**
+ * Returns the company IDs a user is allowed to filter/report on.
+ */
+export function getPermittedCompanyIds(user: User | null, allCompanyIds: string[]): string[] {
+  if (!user) return [];
+  if (isGroupFinanceOrCfo(user)) return allCompanyIds;
+  return [user.companyId];
+}
+
+/**
+ * Determines whether the user can act (Approve / Return / Reject) on the claim right now.
+ * Strictly enforces:
+ * - Nobody may EVER approve their own claim.
+ * - ADMIN role grants NO claim approval rights.
+ */
+export function canActOnClaim(user: User | null, claim: Claim): boolean {
+  if (!user || user.status !== 'ACTIVE') return false;
+  if (claim.employeeId === user.id) return false; // Hard self-approval prohibition
+
+  const step = getCurrentActiveStep(claim);
+  if (!step) return false;
+
+  switch (step.role) {
+    case 'HOD':
+      if (!hasRole(user, 'HOD')) return false;
+      if (step.assignedUserId) return step.assignedUserId === user.id;
+      return user.companyId === claim.companyId && user.departmentId === claim.departmentId;
+
+    case 'COMPANY_HEAD':
+      if (!hasRole(user, 'COMPANY_HEAD')) return false;
+      if (step.assignedUserId) return step.assignedUserId === user.id;
+      return user.companyId === claim.companyId;
+
+    case 'CFO_OFFICE':
+      return hasRole(user, 'CFO_OFFICE');
+
+    case 'GROUP_CFO':
+      if (step.assignedUserId) return step.assignedUserId === user.id;
+      return hasRole(user, 'GROUP_CFO');
+
+    default:
+      return false;
+  }
+}
+
+export function canEditClaim(user: User | null, claim: Claim): boolean {
+  if (!user) return false;
+  if (claim.employeeId !== user.id) return false;
+  return claim.status === 'DRAFT' || claim.status === 'RETURNED';
+}
+
+export function canWithdrawClaim(user: User | null, claim: Claim): boolean {
+  if (!user) return false;
+  if (claim.employeeId !== user.id) return false;
+  // Employee may withdraw only before first approval
+  const hasAnyApproval = claim.routeSnapshot.some((s) => s.state === 'APPROVED');
+  if (hasAnyApproval) return false;
+  return (
+    claim.status === 'PENDING_HOD' ||
+    claim.status === 'PENDING_COMPANY_HEAD' ||
+    claim.status === 'FINANCE_CHECK' ||
+    claim.status === 'PENDING_CFO' ||
+    claim.status === 'RETURNED'
+  );
+}
+
+export function isClaimReadOnly(claim: Claim): boolean {
+  return (
+    claim.status === 'APPROVED' ||
+    claim.status === 'PAID' ||
+    claim.status === 'REJECTED' ||
+    claim.status === 'WITHDRAWN'
+  );
+}
+
+export function canEditGLCoding(user: User | null, claim?: Claim): boolean {
+  if (!user || !hasRole(user, 'CFO_OFFICE')) return false;
+  if (!claim) return true;
+  if (claim.employeeId === user.id) return false;
+  return claim.status === 'FINANCE_CHECK';
+}
+
+export function canRecordPayment(user: User | null): boolean {
+  return hasRole(user, 'CFO_OFFICE');
+}
+
+export function canManageGL(user: User | null): boolean {
+  return hasRole(user, 'CFO_OFFICE');
+}
+
+export function canVerifyBankDetails(user: User | null): boolean {
+  return hasRole(user, 'CFO_OFFICE');
+}
+
+export function canAccessAdmin(user: User | null): boolean {
+  return hasRole(user, 'ADMIN');
+}
+
+export function canAccessGroupCfoQueue(user: User | null, claims: Claim[] = []): boolean {
+  if (!user) return false;
+  if (hasRole(user, 'GROUP_CFO')) return true;
+  // Also allow alternate final approver if assigned to any pending CFO claim
+  return claims.some(
+    (c) =>
+      c.status === 'PENDING_CFO' &&
+      c.employeeId !== user.id &&
+      c.routeSnapshot.some((s) => s.role === 'GROUP_CFO' && s.assignedUserId === user.id),
+  );
+}
+
+export function canAccessReport(user: User | null, report: ReportScope): boolean {
+  if (!user) return false;
+  switch (report) {
+    case 'MY_CLAIMS':
+      return true;
+    case 'PENDING_APPROVALS':
+      return (
+        hasRole(user, 'HOD') ||
+        hasRole(user, 'COMPANY_HEAD') ||
+        hasRole(user, 'CFO_OFFICE') ||
+        hasRole(user, 'GROUP_CFO')
+      );
+    case 'CLAIMS_BREAKDOWN':
+      return (
+        hasRole(user, 'HOD') ||
+        hasRole(user, 'COMPANY_HEAD') ||
+        hasRole(user, 'CFO_OFFICE') ||
+        hasRole(user, 'GROUP_CFO')
+      );
+    case 'SPEND_BY_GL':
+      return (
+        hasRole(user, 'COMPANY_HEAD') ||
+        hasRole(user, 'CFO_OFFICE') ||
+        hasRole(user, 'GROUP_CFO')
+      );
+    case 'PV_REGISTER':
+      return (
+        hasRole(user, 'COMPANY_HEAD') ||
+        hasRole(user, 'CFO_OFFICE') ||
+        hasRole(user, 'GROUP_CFO')
+      );
+    case 'JOURNAL_EXPORT':
+      return hasRole(user, 'CFO_OFFICE') || hasRole(user, 'GROUP_CFO');
+    default:
+      return false;
+  }
+}

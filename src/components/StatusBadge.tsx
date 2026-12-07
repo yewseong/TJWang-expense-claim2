@@ -1,0 +1,114 @@
+import type { ClaimStatus, Company, LineFlag } from '../types';
+
+export const STATUS_CONFIG: Record<
+  ClaimStatus,
+  { label: string; className: string }
+> = {
+  DRAFT: {
+    label: 'Draft',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  PENDING_HOD: {
+    label: 'Pending HOD',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  PENDING_COMPANY_HEAD: {
+    label: 'Pending Company Head',
+    className: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  FINANCE_CHECK: {
+    label: 'Finance Check',
+    className: 'bg-teal-50 text-teal-800 border-teal-200',
+  },
+  PENDING_CFO: {
+    label: 'Pending Group CFO',
+    className: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  },
+  APPROVED: {
+    label: 'Approved',
+    className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  PAID: {
+    label: 'Paid',
+    className: 'bg-green-100 text-green-900 border-green-300',
+  },
+  RETURNED: {
+    label: 'Returned',
+    className: 'bg-amber-100 text-amber-900 border-amber-300',
+  },
+  REJECTED: {
+    label: 'Rejected',
+    className: 'bg-red-50 text-red-800 border-red-200',
+  },
+  WITHDRAWN: {
+    label: 'Withdrawn',
+    className: 'bg-zinc-100 text-zinc-600 border-zinc-200',
+  },
+};
+
+export function StatusBadge({
+  status,
+  large = false,
+}: {
+  status: ClaimStatus;
+  large?: boolean;
+}) {
+  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.DRAFT;
+  return (
+    <span
+      className={`inline-flex items-center whitespace-nowrap shrink-0 rounded border font-medium ${
+        large ? 'px-2.5 py-1 text-sm' : 'px-2 py-0.5 text-xs'
+      } ${cfg.className}`}
+    >
+      {cfg.label}
+    </span>
+  );
+}
+
+export function FlagBadge({ flag }: { flag: LineFlag }) {
+  const styles =
+    flag.severity === 'error'
+      ? 'bg-red-50 text-red-800 border-red-200'
+      : flag.severity === 'warning'
+        ? 'bg-amber-50 text-amber-900 border-amber-200'
+        : 'bg-sky-50 text-sky-800 border-sky-200';
+  return (
+    <span
+      title={flag.plainText}
+      className={`inline-flex items-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium ${styles}`}
+    >
+      {flag.label}
+    </span>
+  );
+}
+
+export function CompanyLogo({
+  company,
+  size = 44,
+}: {
+  company: Company | undefined;
+  size?: number;
+}) {
+  if (company?.logo) {
+    return (
+      <img
+        src={company.logo}
+        alt={`${company.name} logo`}
+        referrerPolicy="no-referrer"
+        style={{ width: size, height: size }}
+        className="object-contain rounded border border-slate-200 bg-white p-1 shrink-0"
+      />
+    );
+  }
+
+  const prefix = (company?.pvPrefix || 'WG').slice(0, 3).toUpperCase();
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className="rounded border border-slate-300 bg-slate-900 text-white flex items-center justify-center font-mono font-semibold tracking-tight shrink-0 select-none"
+      aria-label={`${company?.name || 'Wang Group'} monogram`}
+    >
+      <span style={{ fontSize: Math.max(11, Math.round(size * 0.3)) }}>{prefix}</span>
+    </div>
+  );
+}

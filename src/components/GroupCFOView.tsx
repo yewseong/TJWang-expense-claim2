@@ -1,0 +1,482 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
+import type { Claim, PortalDatabase, User } from '../types';
+import {
+  daysWaitingSince,
+  formatCurrencyAmount,
+  formatDateDMY,
+  formatRM,
+} from '../domain/formatters';
+import { canActOnClaim } from '../domain/permissions';
+import {
+  approveClaimStep,
+  rejectClaimStep,
+  returnClaimStep,
+} from '../services/workflow';
+import { ReceiptPreview } from './ReceiptPreview';
+import { ConfirmModal } from './ConfirmModal';
+
+interface GroupCFOViewProps {
+  currentUser: User;
+  snapshot: PortalDatabase;
+  onDataChanged: () => void;
+  onOpenClaim: (claimId: string) => void;
+}
+
+export function GroupCFOView({
+  currentUser,
+  snapshot,
+  onDataChanged,
+  onOpenClaim,
+}: GroupCFOViewProps) {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [feedback, setFeedback] = useState('');
+  const [modalState, setModalState] = useState<{
+    type: 'batch_approve' | 'single_approve' | 'return' | 'reject';
+    claim?: Claim;
+  } | null>(null);
+
+  const queueClaims = useMemo(
+    () =>
+      snapshot.claims.filter(
+        (c) => c.status === 'PENDING_CFO' && canActOnClaim(currentUser, c),
+      ),
+    [snapshot.claims, currentUser],
+  );
+
+  const totalQueueAmount = useMemo(
+    () => queueClaims.reduce((s, c) => s + c.totalAmount, 0),
+    [queueClaims],
+  );
+
+  const selectedClaims = useMemo(
+    () => queueClaims.filter((c) => selectedIds.includes(c.id)),
+    [queueClaims, selectedIds],
+  );
+
+  const selectedTotal = useMemo(
+    () => selectedClaims.reduce((s, c) => s + c.totalAmount, 0),
+    [selectedClaims],
+  );
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedClaims.length === queueClaims.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(queueClaims.map((c) => c.id));
+    }
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const getEmployee = (id: string) => snapshot.users.find((u) => u.id === id);
+  const getCompany = (id: string) => snapshot.companies.find((c) => c.id === id);
+  const getDept = (id: string) => snapshot.departments.find((d) => d.id === id);
+  const getCategory = (id: string) =>
+    snapshot.categories.find((c) => c.id === id)?.name || '';
+  const getGL = (id: string) => {
+    const g = snapshot.glAccounts.find((x) => x.id === id);
+    return g ? `${g.code} ${g.name}` : '—';
+  };
+
+  const handleConfirmModal = (comment: string) => {
+    if (!modalState) return;
+    try {
+      if (modalState.type === 'batch_approve') {
+        const count = selectedClaims.length;
+        for (const c of selectedClaims) {
+          approveClaimStep(c.id, currentUser, comment || 'Batch approved by Group CFO.');
+        }
+        setSelectedIds([]);
+        setFeedback(`Approved ${count} claim${count > 1 ? 's' : ''} for payment.`);
+      } else if (modalState.type === 'single_approve' && modalState.claim) {
+        approveClaimStep(modalState.claim.id, currentUser, comment);
+        setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
+        setFeedback(`Approved ${modalState.claim.claimNo} for payment.`);
+      } else if (modalState.type === 'return' && modalState.claim) {
+        returnClaimStep(modalState.claim.id, currentUser, comment);
+        setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
+        setFeedback(`Returned ${modalState.claim.claimNo} to staff for correction.`);
+      } else if (modalState.type === 'reject' && modalState.claim) {
+        rejectClaimStep(modalState.claim.id, currentUser, comment);
+        setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
+        setFeedback(`Rejected ${modalState.claim.claimNo}.`);
+      }
+      setModalState(null);
+      onDataChanged();
+    } catch (err: unknown) {
+      setFeedback((err as Error)?.message || 'Unable to process action.');
+      setModalState(null);
+    }
+  };
+
+  return (
+    <div className="cfo-mode space-y-6 text-slate-950 pb-16">
+      {/* Clear High-Contrast Header Banner */}
+      <div className="rounded-lg border-2 border-slate-900 bg-white p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-950">
+              Waiting for your approval
+            </h1>
+            <p className="mt-1 text-base text-slate-700">
+              All claims below have been checked by HOD{', '}Company Head (where required), and CFO Office.
+            </p>
+          </div>
+          <div className="flex items-center gap-6 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
+            <div>
+              <div className="text-sm font-medium text-slate-600">Claims Waiting</div>
+              <div className="font-mono text-3xl font-bold text-slate-950 tabular-nums">
+                {queueClaims.length}
+              </div>
+            </div>
+            <div className="border-l border-slate-300 pl-6">
+              <div className="text-sm font-medium text-slate-600">Total Amount</div>
+              <div className="font-mono text-3xl font-bold text-teal-900 tabular-nums">
+                {formatRM(totalQueueAmount)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Batch Approval Controls */}
+        {queueClaims.length > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5">
+            <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={
+                  queueClaims.length > 0 && selectedClaims.length === queueClaims.length
+                }
+                onChange={toggleSelectAll}
+                className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900"
+              />
+              <span className="text-lg font-semibold text-slate-950">
+                Select all ({queueClaims.length})
+              </span>
+            </label>
+
+            <button
+              type="button"
+              disabled={selectedClaims.length === 0}
+              onClick={() => setModalState({ type: 'batch_approve' })}
+              className="inline-flex items-center gap-2.5 rounded-lg bg-teal-900 px-6 py-3.5 text-lg font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <CheckCircle2 className="h-6 w-6" />
+              Approve selected ({selectedClaims.length}) — {formatRM(selectedTotal)}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {feedback && (
+        <div className="rounded-lg border-2 border-emerald-700 bg-emerald-50 px-5 py-4 text-lg font-semibold text-emerald-950">
+          {feedback}
+        </div>
+      )}
+
+      {/* Queue List */}
+      {queueClaims.length === 0 ? (
+        <div className="rounded-lg border-2 border-slate-300 bg-white p-12 text-center">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700 mb-3" />
+          <div className="text-2xl font-bold text-slate-950">
+            All caught up
+          </div>
+          <p className="mt-2 text-lg text-slate-700">
+            There are no staff claims waiting for your approval right now.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {queueClaims.map((claim) => {
+            const emp = getEmployee(claim.employeeId);
+            const comp = getCompany(claim.companyId);
+            const dept = getDept(claim.departmentId);
+            const isExpanded = Boolean(expandedIds[claim.id]);
+            const isChecked = selectedIds.includes(claim.id);
+            const allFlags = claim.lines.flatMap((l) => l.flags);
+            const waitingDays = daysWaitingSince(claim.lastActionAt);
+
+            return (
+              <div
+                key={claim.id}
+                className={`rounded-lg border-2 bg-white overflow-hidden transition-colors ${
+                  isChecked ? 'border-teal-800' : 'border-slate-300'
+                }`}
+              >
+                {/* Row Summary */}
+                <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-4 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleSelect(claim.id)}
+                      aria-label={`Select claim ${claim.claimNo}`}
+                      className="mt-1.5 h-6 w-6 rounded border-2 border-slate-700 text-teal-900 shrink-0 cursor-pointer"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <span className="text-xl font-bold text-slate-950">
+                          {emp?.fullName}
+                        </span>
+                        <span className="text-base font-medium text-slate-700">
+                          {comp?.name} · {dept?.name}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-lg text-slate-900">
+                        {claim.title}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-slate-600">
+                        <span className="font-mono font-semibold">{claim.claimNo}</span>
+                        <span>{claim.lines.length} receipt line{claim.lines.length > 1 ? 's' : ''}</span>
+                        <span>Submitted {formatDateDMY(claim.submittedAt || claim.createdAt)}</span>
+                        <span>Waiting {waitingDays} day{waitingDays !== 1 ? 's' : ''}</span>
+                      </div>
+                      {allFlags.length > 0 && (
+                        <div className="mt-2 inline-flex items-center gap-2 rounded border border-amber-500 bg-amber-100 px-3 py-1 text-base font-semibold text-amber-950">
+                          <AlertTriangle className="h-5 w-5 shrink-0" />
+                          {allFlags.length} item{allFlags.length > 1 ? 's' : ''} flagged — click Details to inspect
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-4 border-t lg:border-t-0 border-slate-200 pt-4 lg:pt-0 shrink-0">
+                    <div className="text-left lg:text-right">
+                      <div className="text-sm text-slate-600">Claim Total</div>
+                      <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
+                        {formatRM(claim.totalAmount)}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(claim.id)}
+                      className="inline-flex items-center gap-2 rounded-lg border-2 border-slate-900 bg-white px-4 py-2.5 text-base font-bold text-slate-950 hover:bg-slate-100"
+                    >
+                      {isExpanded ? (
+                        <>
+                          Hide Receipts <ChevronUp className="h-5 w-5" />
+                        </>
+                      ) : (
+                        <>
+                          View Receipts <ChevronDown className="h-5 w-5" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Expanded Receipt + Line Details + Individual Actions */}
+                {isExpanded && (
+                  <div className="border-t-2 border-slate-200 bg-slate-50 p-5 space-y-6">
+                    {/* Approval Chain Summary */}
+                    <div className="rounded-md border border-slate-300 bg-white p-4">
+                      <div className="text-base font-bold text-slate-900 mb-2">
+                        Prior Approvals
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-base">
+                        {claim.routeSnapshot
+                          .filter((s) => s.role !== 'GROUP_CFO')
+                          .map((s) => (
+                            <div
+                              key={s.stepIndex}
+                              className="rounded border border-slate-200 bg-slate-50 px-3 py-2"
+                            >
+                              <div className="font-semibold text-slate-900">
+                                {s.role.replace(/_/g, ' ')}
+                              </div>
+                              <div className="text-sm text-slate-700">
+                                {s.state === 'SKIPPED'
+                                  ? `Skipped: ${s.skipReason}`
+                                  : `${s.actedByName || s.assignedLabel} · ${formatDateDMY(s.actedAt)}`}
+                              </div>
+                              {s.comment && (
+                                <div className="mt-1 text-sm italic text-slate-800">
+                                  “{s.comment}”
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+
+                    {/* Line by Line beside Receipts */}
+                    <div className="space-y-4">
+                      {claim.lines.map((line, lIdx) => (
+                        <div
+                          key={line.id}
+                          className="rounded-lg border border-slate-300 bg-white p-5 grid grid-cols-1 lg:grid-cols-12 gap-5"
+                        >
+                          <div className="lg:col-span-5">
+                            <ReceiptPreview attachments={line.attachments} />
+                          </div>
+                          <div className="lg:col-span-7 space-y-3">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
+                              <div className="text-xl font-bold text-slate-950">
+                                {lIdx + 1}. {line.merchant}
+                              </div>
+                              <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
+                                {formatCurrencyAmount(line.amount, line.currency)}
+                              </div>
+                            </div>
+
+                            <div className="text-lg text-slate-900">{line.description}</div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-base text-slate-800">
+                              <div>
+                                <span className="font-semibold">Date:</span>{' '}
+                                <span className="font-mono">{formatDateDMY(line.receiptDate)}</span>
+                              </div>
+                              <div>
+                                <span className="font-semibold">Receipt No.:</span>{' '}
+                                <span className="font-mono">{line.receiptNo || 'None'}</span>
+                              </div>
+                              <div>
+                                <span className="font-semibold">Category:</span>{' '}
+                                {getCategory(line.categoryId)}
+                              </div>
+                              <div>
+                                <span className="font-semibold">GL Account:</span>{' '}
+                                <span className="font-mono">{getGL(line.glAccountId)}</span>
+                              </div>
+                              {line.sstAmount > 0 && (
+                                <div>
+                                  <span className="font-semibold">SST:</span>{' '}
+                                  <span className="font-mono">{formatRM(line.sstAmount)}</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Plain-word flags */}
+                            {line.flags.length > 0 && (
+                              <div className="rounded-md border-2 border-amber-500 bg-amber-50 p-4 space-y-2">
+                                <div className="text-base font-bold text-amber-950">
+                                  Points to Note
+                                </div>
+                                {line.flags.map((f, fIdx) => (
+                                  <div
+                                    key={`${f.code}-${fIdx}`}
+                                    className="flex items-start gap-2.5 text-base text-amber-950"
+                                  >
+                                    <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                                    <span>{f.plainText}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Large Individual Action Buttons */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-300 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => onOpenClaim(claim.id)}
+                        className="text-base font-semibold text-teal-900 underline"
+                      >
+                        Open full claim &amp; audit trail
+                      </button>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setModalState({ type: 'reject', claim })}
+                          className="inline-flex items-center gap-2 rounded-lg border-2 border-red-700 bg-white px-5 py-3 text-base font-bold text-red-800 hover:bg-red-50"
+                        >
+                          <XCircle className="h-5 w-5" />
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalState({ type: 'return', claim })}
+                          className="inline-flex items-center gap-2 rounded-lg border-2 border-amber-700 bg-amber-50 px-5 py-3 text-base font-bold text-amber-950 hover:bg-amber-100"
+                        >
+                          <RotateCcw className="h-5 w-5" />
+                          Return
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalState({ type: 'single_approve', claim })}
+                          className="inline-flex items-center gap-2 rounded-lg bg-teal-900 px-6 py-3 text-base font-bold text-white hover:bg-teal-950"
+                        >
+                          <CheckCircle2 className="h-5 w-5" />
+                          Approve {formatRM(claim.totalAmount)}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Confirmation Modals */}
+      <ConfirmModal
+        open={modalState?.type === 'batch_approve'}
+        title={`Approve ${selectedClaims.length} Selected Claims`}
+        description={`You are giving final Group CFO approval for ${selectedClaims.length} claim(s) totalling ${formatRM(selectedTotal)}. These claims will move immediately to the CFO Office Payment Queue.`}
+        confirmLabel={`Approve ${selectedClaims.length} Claims`}
+        optionalComment
+        reasonLabel="Optional batch approval note"
+        onConfirm={handleConfirmModal}
+        onClose={() => setModalState(null)}
+      />
+
+      <ConfirmModal
+        open={modalState?.type === 'single_approve'}
+        title={`Approve ${modalState?.claim?.claimNo || ''}`}
+        description={`Confirm final approval for ${modalState?.claim ? formatRM(modalState.claim.totalAmount) : ''}.`}
+        confirmLabel="Confirm Approval"
+        optionalComment
+        reasonLabel="Optional comment"
+        onConfirm={handleConfirmModal}
+        onClose={() => setModalState(null)}
+      />
+
+      <ConfirmModal
+        open={modalState?.type === 'return'}
+        title={`Return ${modalState?.claim?.claimNo || ''}`}
+        description="Send this claim back to the employee for correction. A note explaining what to fix is required."
+        confirmLabel="Return Claim"
+        variant="amber"
+        requireReason
+        reasonLabel="What needs to be corrected?"
+        onConfirm={handleConfirmModal}
+        onClose={() => setModalState(null)}
+      />
+
+      <ConfirmModal
+        open={modalState?.type === 'reject'}
+        title={`Reject ${modalState?.claim?.claimNo || ''}`}
+        description="Rejection is final. Please enter the reason for rejecting this claim."
+        confirmLabel="Reject Claim"
+        variant="danger"
+        requireReason
+        reasonLabel="Rejection reason"
+        onConfirm={handleConfirmModal}
+        onClose={() => setModalState(null)}
+      />
+    </div>
+  );
+}
