@@ -3,7 +3,12 @@ import { FilePlus2, Search, FileCheck2 } from 'lucide-react';
 import type { Claim, ClaimStatus, PortalDatabase, User } from '../types';
 import { formatDateDMY, formatRM, daysWaitingSince } from '../domain/formatters';
 import { canActOnClaim, canEditClaim, filterVisiblePVs } from '../domain/permissions';
-import { StatusBadge } from './StatusBadge';
+import { getOverLimitLines } from '../domain/approvedAmounts';
+import {
+  OverLimitQueueBadge,
+  PartiallyApprovedBadge,
+  StatusBadge,
+} from './StatusBadge';
 
 interface ClaimListViewProps {
   currentUser: User;
@@ -276,7 +281,8 @@ export function ClaimListView({
                       <th className="px-4 py-3">Employee / Dept</th>
                       <th className="px-4 py-3">Title</th>
                       <th className="px-4 py-3">Date / Waiting</th>
-                      <th className="px-4 py-3 text-right">Total (RM)</th>
+                      <th className="px-4 py-3 text-right">Claimed (RM)</th>
+                      <th className="px-4 py-3 text-right">Approved (RM)</th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-5 py-3 text-right">Action</th>
                     </tr>
@@ -285,6 +291,16 @@ export function ClaimListView({
                     {filteredClaims.map((claim) => {
                       const comp = getCompany(claim.companyId);
                       const flagCount = claim.lines.reduce((s, l) => s + l.flags.length, 0);
+                      const overLimitCount = getOverLimitLines(claim, snapshot.categories).length;
+                      const isInApprovalStage = [
+                        'PENDING_HOD',
+                        'PENDING_COMPANY_HEAD',
+                        'FINANCE_CHECK',
+                        'PENDING_CFO',
+                      ].includes(claim.status);
+                      const approvedAmt = claim.approvedTotal ?? claim.totalAmount;
+                      const isPartiallyApproved =
+                        approvedAmt < claim.totalAmount && claim.status !== 'REJECTED';
                       const days = daysWaitingSince(claim.lastActionAt);
                       const editable = canEditClaim(currentUser, claim);
                       return (
@@ -308,10 +324,15 @@ export function ClaimListView({
                             <div className="font-medium text-slate-800 max-w-xs truncate">
                               {claim.title}
                             </div>
-                            <div className="text-xs text-slate-500">
-                              {claim.lines.length} line{claim.lines.length > 1 ? 's' : ''}
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                              <span>
+                                {claim.lines.length} line{claim.lines.length > 1 ? 's' : ''}
+                              </span>
+                              {isInApprovalStage && overLimitCount > 0 && (
+                                <OverLimitQueueBadge count={overLimitCount} />
+                              )}
                               {flagCount > 0 && (
-                                <span className="ml-2 font-semibold text-amber-700">
+                                <span className="font-semibold text-amber-700">
                                   · {flagCount} flag{flagCount > 1 ? 's' : ''}
                                 </span>
                               )}
@@ -321,9 +342,7 @@ export function ClaimListView({
                             <div className="font-mono text-xs text-slate-700 tabular-nums">
                               {formatDateDMY(claim.submittedAt || claim.createdAt)}
                             </div>
-                            {['PENDING_HOD', 'PENDING_COMPANY_HEAD', 'FINANCE_CHECK', 'PENDING_CFO'].includes(
-                              claim.status,
-                            ) && (
+                            {isInApprovalStage && (
                               <div
                                 className={`text-xs tabular-nums ${
                                   days >= snapshot.settings.escalationDays
@@ -340,8 +359,14 @@ export function ClaimListView({
                           <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                             {formatRM(claim.totalAmount)}
                           </td>
+                          <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                            {claim.status === 'REJECTED' ? '—' : formatRM(approvedAmt)}
+                          </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            <StatusBadge status={claim.status} />
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge status={claim.status} />
+                              {isPartiallyApproved && <PartiallyApprovedBadge />}
+                            </div>
                           </td>
                           <td
                             className="px-5 py-3.5 text-right whitespace-nowrap space-x-2"

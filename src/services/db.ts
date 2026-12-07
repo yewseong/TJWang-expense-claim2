@@ -14,6 +14,8 @@ import type {
 } from '../types';
 import { createSeedDatabase } from './seedData';
 
+import { computeApprovedTotal } from '../domain/approvedAmounts';
+
 /**
  * Single data-access module wrapping localStorage.
  * No UI component may access localStorage directly; a later milestone will swap
@@ -24,6 +26,37 @@ const STORAGE_KEY = 'wang_group_claims_portal_db_v1';
 
 let cache: PortalDatabase | null = null;
 
+function normalizeDatabase(rawDb: PortalDatabase): PortalDatabase {
+  const claims = Array.isArray(rawDb.claims)
+    ? rawDb.claims.map((claim) => {
+        const lines = Array.isArray(claim.lines)
+          ? claim.lines.map((line) => ({
+              ...line,
+              approvedAmount:
+                line.approvedAmount === undefined ? null : line.approvedAmount,
+              amountDecisions: Array.isArray(line.amountDecisions)
+                ? line.amountDecisions
+                : [],
+            }))
+          : [];
+        const approvedTotal =
+          typeof claim.approvedTotal === 'number' && Number.isFinite(claim.approvedTotal)
+            ? claim.approvedTotal
+            : computeApprovedTotal(lines);
+        return {
+          ...claim,
+          lines,
+          approvedTotal,
+        };
+      })
+    : [];
+
+  return {
+    ...rawDb,
+    claims,
+  };
+}
+
 function readDb(): PortalDatabase {
   if (cache) return cache;
   try {
@@ -31,7 +64,7 @@ function readDb(): PortalDatabase {
     if (raw) {
       const parsed = JSON.parse(raw) as PortalDatabase;
       if (parsed && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
-        cache = parsed;
+        cache = normalizeDatabase(parsed);
         return cache;
       }
     }

@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import type { ClaimStatus, Company, LineFlag } from '../types';
 
 export const STATUS_CONFIG: Record<
@@ -61,6 +62,38 @@ export function StatusBadge({
       } ${cfg.className}`}
     >
       {cfg.label}
+    </span>
+  );
+}
+
+export function PartiallyApprovedBadge({ large = false }: { large?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center whitespace-nowrap shrink-0 rounded border border-amber-300 bg-amber-50 font-medium text-amber-900 ${
+        large ? 'px-2.5 py-1 text-sm' : 'px-2 py-0.5 text-xs'
+      }`}
+    >
+      Partially approved
+    </span>
+  );
+}
+
+export function OverLimitQueueBadge({
+  count,
+  large = false,
+}: {
+  count: number;
+  large?: boolean;
+}) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded border border-amber-400 bg-amber-50 font-semibold text-amber-950 ${
+        large ? 'px-3 py-1 text-sm' : 'px-2 py-0.5 text-xs'
+      }`}
+    >
+      <AlertTriangle className={large ? 'h-4 w-4 text-amber-700 shrink-0' : 'h-3.5 w-3.5 text-amber-700 shrink-0'} />
+      <span>Over limit — decision needed ({count})</span>
     </span>
   );
 }

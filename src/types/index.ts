@@ -157,6 +157,21 @@ export interface LineFlag {
   relatedClaimNo?: string;
 }
 
+export type AmountDecisionOption = 'LIMIT' | 'FULL' | 'CUSTOM' | 'DISALLOW';
+
+export interface AmountDecision {
+  id: string;
+  stepRole: ApprovalStepRole;
+  userId: string;
+  userName: string;
+  timestamp: string;
+  claimedAmount: number;
+  limitAmount: number | null;
+  approvedAmount: number;
+  option: AmountDecisionOption;
+  reason?: string;
+}
+
 export interface ClaimLine {
   id: string;
   receiptDate: string; // YYYY-MM-DD
@@ -167,6 +182,8 @@ export interface ClaimLine {
   glAccountId: string;
   currency: string; // default MYR
   amount: number;
+  approvedAmount: number | null; // null = not adjusted (i.e. full amount)
+  amountDecisions: AmountDecision[];
   sstAmount: number;
   sstRegNo: string;
   eInvoiceUuid: string;
@@ -216,6 +233,7 @@ export interface Claim {
   status: ClaimStatus;
   lines: ClaimLine[];
   totalAmount: number;
+  approvedTotal: number;
   totalSst: number;
   routeSnapshot: ApprovalStepSnapshot[];
   thresholdSnapshot: number | null;

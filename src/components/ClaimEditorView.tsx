@@ -21,10 +21,12 @@ import * as db from '../services/db';
 import { parseReceiptWithAI, readFileAsDataUrl } from '../services/receiptAi';
 import { saveOrSubmitClaim } from '../services/workflow';
 import { evaluateLineFlags, recomputeClaimTotals } from '../domain/checks';
+import { getLineOverLimitInfo, getOverLimitLines } from '../domain/approvedAmounts';
 import { currentMonthISO, formatRM, todayISO } from '../domain/formatters';
 import { computeApprovalRoute } from '../domain/routing';
 import { FlagBadge } from './StatusBadge';
 import { ReceiptPreview } from './ReceiptPreview';
+import { ConfirmModal } from './ConfirmModal';
 
 interface ClaimEditorViewProps {
   currentUser: User;
@@ -46,6 +48,8 @@ function createEmptyLine(companyId: string, defaultCategoryId: string): ClaimLin
     glAccountId: defaultGlId,
     currency: 'MYR',
     amount: 0,
+    approvedAmount: null,
+    amountDecisions: [],
     sstAmount: 0,
     sstRegNo: '',
     eInvoiceUuid: '',
@@ -92,6 +96,7 @@ export function ClaimEditorView({
     Record<string, { type: 'error' | 'unreadable' | 'success'; text: string }>
   >({});
   const [formError, setFormError] = useState('');
+  const [confirmOverLimitOpen, setConfirmOverLimitOpen] = useState(false);
 
   const claimIdForCheck = existingClaim?.id || 'draft-temp';
 
@@ -353,16 +358,12 @@ export function ClaimEditorView({
     return null;
   };
 
-  const handleSave = (submit: boolean) => {
-    setFormError('');
-    if (submit) {
-      const err = validateForSubmit();
-      if (err) {
-        setFormError(err);
-        return;
-      }
-    }
+  const overLimitLines = useMemo(
+    () => getOverLimitLines({ lines: evaluatedLines }, snapshot.categories),
+    [evaluatedLines, snapshot.categories],
+  );
 
+  const performSave = (submit: boolean) => {
     try {
       const saved = saveOrSubmitClaim({
         existingClaimId: existingClaim?.id,
@@ -376,6 +377,23 @@ export function ClaimEditorView({
     } catch (err: unknown) {
       setFormError((err as Error)?.message || 'Unable to save or submit claim.');
     }
+  };
+
+  const handleSave = (submit: boolean) => {
+    setFormError('');
+    if (submit) {
+      const err = validateForSubmit();
+      if (err) {
+        setFormError(err);
+        return;
+      }
+      if (overLimitLines.length > 0) {
+        setConfirmOverLimitOpen(true);
+        return;
+      }
+    }
+
+    performSave(submit);
   };
 
   const lowConfidence = (conf: AIConfidence | null | undefined, key: keyof AIConfidence) => {
@@ -520,6 +538,7 @@ export function ClaimEditorView({
           const isMileage = Boolean(cat?.isMileage);
           const isScanning = Boolean(scanningLineIds[line.id]);
           const aiMsg = aiMessages[line.id];
+          const overLimitInfo = getLineOverLimitInfo(line, snapshot.categories);
 
           return (
             <div
@@ -957,18 +976,33 @@ export function ClaimEditorView({
                   )}
                 </div>
 
-                {/* Plain-language warning messages for active flags */}
-                {line.flags.length > 0 && (
+                {/* Over-category-limit informational amber box */}
+                {overLimitInfo.isOverLimit && overLimitInfo.limitRM !== null && (
+                  <div className="rounded-md border border-amber-300 bg-amber-50 p-3 flex items-start gap-2 text-xs text-amber-950">
+                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      This receipt is <strong>{formatRM(overLimitInfo.overBy)}</strong> above the{' '}
+                      <strong>{overLimitInfo.category?.name}</strong> limit of{' '}
+                      <strong>{formatRM(overLimitInfo.limitRM)}</strong>. You can still submit —
+                      your approvers will decide how much to reimburse.
+                    </span>
+                  </div>
+                )}
+
+                {/* Plain-language warning messages for active flags (excluding OVER_CATEGORY_LIMIT already shown above) */}
+                {line.flags.filter((f) => f.code !== 'OVER_CATEGORY_LIMIT').length > 0 && (
                   <div className="rounded-md border border-amber-200 bg-amber-50/70 p-3 space-y-1">
-                    {line.flags.map((f, idx) => (
-                      <div
-                        key={`${f.code}-${idx}`}
-                        className="flex items-start gap-2 text-xs text-amber-950"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
-                        <span>{f.plainText}</span>
-                      </div>
-                    ))}
+                    {line.flags
+                      .filter((f) => f.code !== 'OVER_CATEGORY_LIMIT')
+                      .map((f, idx) => (
+                        <div
+                          key={`${f.code}-${idx}`}
+                          className="flex items-start gap-2 text-xs text-amber-950"
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
+                          <span>{f.plainText}</span>
+                        </div>
+                      ))}
                   </div>
                 )}
               </div>
@@ -1028,6 +1062,24 @@ export function ClaimEditorView({
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmOverLimitOpen}
+        title="Submit Claim with Over-Limit Receipt(s)?"
+        description={`The following receipt(s) exceed their category limit: ${overLimitLines
+          .map((l) => {
+            const info = getLineOverLimitInfo(l, snapshot.categories);
+            return `${l.merchant || 'Unnamed'} (${formatRM(l.amount)} vs ${formatRM(info.limitRM ?? 0)} limit, over by ${formatRM(info.overBy)})`;
+          })
+          .join('; ')}. You can still submit — your approvers will decide how much to reimburse.`}
+        confirmLabel={isReturnedEdit ? 'Resubmit Anyway' : 'Submit Anyway'}
+        variant="amber"
+        onConfirm={() => {
+          setConfirmOverLimitOpen(false);
+          performSave(true);
+        }}
+        onClose={() => setConfirmOverLimitOpen(false)}
+      />
     </div>
   );
 }

@@ -7,7 +7,12 @@ import {
   canActOnClaim,
   hasRole,
 } from '../domain/permissions';
-import { StatusBadge } from './StatusBadge';
+import {
+  OverLimitQueueBadge,
+  PartiallyApprovedBadge,
+  StatusBadge,
+} from './StatusBadge';
+import { getOverLimitLines } from '../domain/approvedAmounts';
 import type { NavSection } from './AppShell';
 
 interface DashboardViewProps {
@@ -37,7 +42,7 @@ export function DashboardView({
   );
   const myPaidTotal = myClaims
     .filter((c) => c.status === 'PAID')
-    .reduce((s, c) => s + c.totalAmount, 0);
+    .reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0);
 
   const hodOrHeadWaiting = visibleClaims.filter(
     (c) =>
@@ -138,7 +143,7 @@ export function DashboardView({
                 {cfoWaiting.length}
               </span>
               <span className="font-mono text-sm font-semibold text-indigo-900 tabular-nums">
-                {formatRM(cfoWaiting.reduce((s, c) => s + c.totalAmount, 0))}
+                {formatRM(cfoWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
               </span>
             </div>
             <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-800">
@@ -163,7 +168,7 @@ export function DashboardView({
                 {hodOrHeadWaiting.length}
               </span>
               <span className="font-mono text-sm font-semibold text-slate-700 tabular-nums">
-                {formatRM(hodOrHeadWaiting.reduce((s, c) => s + c.totalAmount, 0))}
+                {formatRM(hodOrHeadWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
               </span>
             </div>
             <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800">
@@ -185,7 +190,7 @@ export function DashboardView({
                   {financeCheckWaiting.length}
                 </span>
                 <span className="font-mono text-sm font-semibold text-slate-700 tabular-nums">
-                  {formatRM(financeCheckWaiting.reduce((s, c) => s + c.totalAmount, 0))}
+                  {formatRM(financeCheckWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
                 </span>
               </div>
               <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800">
@@ -206,7 +211,7 @@ export function DashboardView({
                   {approvedUnpaid.length}
                 </span>
                 <span className="font-mono text-sm font-semibold text-emerald-900 tabular-nums">
-                  {formatRM(approvedUnpaid.reduce((s, c) => s + c.totalAmount, 0))}
+                  {formatRM(approvedUnpaid.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
                 </span>
               </div>
               <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
@@ -303,6 +308,15 @@ export function DashboardView({
               <tbody className="divide-y divide-slate-100">
                 {visibleClaims.slice(0, 8).map((c) => {
                   const flagCount = c.lines.reduce((s, l) => s + l.flags.length, 0);
+                  const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
+                  const isInApprovalStage = [
+                    'PENDING_HOD',
+                    'PENDING_COMPANY_HEAD',
+                    'FINANCE_CHECK',
+                    'PENDING_CFO',
+                  ].includes(c.status);
+                  const isPartiallyApproved =
+                    (c.approvedTotal ?? c.totalAmount) < c.totalAmount && c.status !== 'REJECTED';
                   return (
                     <tr
                       key={c.id}
@@ -322,20 +336,33 @@ export function DashboardView({
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-slate-800 max-w-xs truncate">{c.title}</div>
-                        {flagCount > 0 && (
-                          <div className="text-xs text-amber-700 font-medium">
-                            {flagCount} check flag{flagCount > 1 ? 's' : ''}
-                          </div>
-                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {isInApprovalStage && overLimitCount > 0 && (
+                            <OverLimitQueueBadge count={overLimitCount} />
+                          )}
+                          {flagCount > 0 && (
+                            <span className="text-xs text-amber-700 font-medium">
+                              {flagCount} check flag{flagCount > 1 ? 's' : ''}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                         {formatDateDMY(c.submittedAt || c.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap tabular-nums">
-                        {formatRM(c.totalAmount)}
+                        <div>{formatRM(c.totalAmount)}</div>
+                        {isPartiallyApproved && (
+                          <div className="text-[11px] font-medium text-amber-800">
+                            Appr. {formatRM(c.approvedTotal)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <StatusBadge status={c.status} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={c.status} />
+                          {isPartiallyApproved && <PartiallyApprovedBadge />}
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-right whitespace-nowrap">
                         <span className="text-xs font-semibold text-teal-800">

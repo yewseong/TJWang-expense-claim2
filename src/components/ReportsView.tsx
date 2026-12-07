@@ -9,7 +9,12 @@ import {
   type ReportScope,
 } from '../domain/permissions';
 import { daysWaitingSince, formatDateDMY, formatRM } from '../domain/formatters';
-import { StatusBadge } from './StatusBadge';
+import { getOverLimitLines } from '../domain/approvedAmounts';
+import {
+  OverLimitQueueBadge,
+  PartiallyApprovedBadge,
+  StatusBadge,
+} from './StatusBadge';
 
 interface ReportsViewProps {
   currentUser: User;
@@ -188,11 +193,12 @@ export function ReportsView({
         const g = getGL(l.glAccountId);
         if (glCode !== 'ALL' && g?.code !== glCode) continue;
         const key = `${c.companyId}::${g?.code || 'UNMAPPED'}`;
+        const lineAmt = l.approvedAmount ?? l.amount;
         const existing = map.get(key);
         if (existing) {
           existing.lines += 1;
           existing.sst += l.sstAmount;
-          existing.total += l.amount;
+          existing.total += lineAmt;
         } else {
           map.set(key, {
             companyName: getCompanyName(c.companyId),
@@ -200,7 +206,7 @@ export function ReportsView({
             glName: g?.name || 'Unmapped',
             lines: 1,
             sst: l.sstAmount,
-            total: l.amount,
+            total: lineAmt,
           });
         }
       }
@@ -215,12 +221,13 @@ export function ReportsView({
     for (const c of filteredClaims) {
       if (c.status === 'REJECTED' || c.status === 'WITHDRAWN') continue;
       const key = `${getCompanyPrefix(c.companyId)} — ${getDeptName(c.departmentId)}`;
+      const claimAmt = c.approvedTotal ?? c.totalAmount;
       const ex = map.get(key);
       if (ex) {
         ex.count += 1;
-        ex.total += c.totalAmount;
+        ex.total += claimAmt;
       } else {
-        map.set(key, { label: key, count: 1, total: c.totalAmount });
+        map.set(key, { label: key, count: 1, total: claimAmt });
       }
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
@@ -232,12 +239,13 @@ export function ReportsView({
       if (c.status === 'REJECTED' || c.status === 'WITHDRAWN') continue;
       for (const l of c.lines) {
         const key = getCatName(l.categoryId);
+        const lineAmt = l.approvedAmount ?? l.amount;
         const ex = map.get(key);
         if (ex) {
           ex.count += 1;
-          ex.total += l.amount;
+          ex.total += lineAmt;
         } else {
-          map.set(key, { label: key, count: 1, total: l.amount });
+          map.set(key, { label: key, count: 1, total: lineAmt });
         }
       }
     }
@@ -273,7 +281,7 @@ export function ReportsView({
             company: getCompanyPrefix(pv.companyId),
             glCode: g?.code || '',
             description: `${l.merchant} — ${l.description} (${c.claimNo})`,
-            amount: l.amount,
+            amount: l.approvedAmount ?? l.amount,
             sst: l.sstAmount,
           });
         }
@@ -286,7 +294,16 @@ export function ReportsView({
     if (report === 'MY_CLAIMS') {
       downloadCsv(
         'my-claims.csv',
-        ['Claim No', 'Company', 'Title', 'Submitted Date', 'Status', 'SST (RM)', 'Total (RM)'],
+        [
+          'Claim No',
+          'Company',
+          'Title',
+          'Submitted Date',
+          'Status',
+          'SST (RM)',
+          'Claimed (RM)',
+          'Approved (RM)',
+        ],
         filteredClaims.map((c) => [
           c.claimNo,
           getCompanyName(c.companyId),
@@ -295,12 +312,22 @@ export function ReportsView({
           c.status,
           c.totalSst.toFixed(2),
           c.totalAmount.toFixed(2),
+          (c.status === 'REJECTED' ? 0 : (c.approvedTotal ?? c.totalAmount)).toFixed(2),
         ]),
       );
     } else if (report === 'PENDING_APPROVALS') {
       downloadCsv(
         'pending-approvals.csv',
-        ['Claim No', 'Company', 'Department', 'Employee', 'Status', 'Days Waiting', 'Total (RM)'],
+        [
+          'Claim No',
+          'Company',
+          'Department',
+          'Employee',
+          'Status',
+          'Days Waiting',
+          'Claimed (RM)',
+          'Approved (RM)',
+        ],
         pendingApprovalClaims.map((c) => [
           c.claimNo,
           getCompanyName(c.companyId),
@@ -309,6 +336,7 @@ export function ReportsView({
           c.status,
           daysWaitingSince(c.lastActionAt),
           c.totalAmount.toFixed(2),
+          (c.approvedTotal ?? c.totalAmount).toFixed(2),
         ]),
       );
     } else if (report === 'CLAIMS_BREAKDOWN') {
@@ -550,40 +578,55 @@ export function ReportsView({
                   <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Submitted</th>
                   <th className="px-4 py-3 text-right">SST (RM)</th>
-                  <th className="px-4 py-3 text-right">Total (RM)</th>
+                  <th className="px-4 py-3 text-right">Claimed (RM)</th>
+                  <th className="px-4 py-3 text-right">Approved (RM)</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-5 py-8 text-center text-slate-500">
                       No matching claims found.
                     </td>
                   </tr>
                 ) : (
-                  filteredClaims.map((c) => (
-                    <tr
-                      key={c.id}
-                      onClick={() => onOpenClaim(c.id)}
-                      className="cursor-pointer hover:bg-slate-50"
-                    >
-                      <td className="px-5 py-3 font-mono text-xs font-semibold">{c.claimNo}</td>
-                      <td className="px-4 py-3 text-slate-800">{c.title}</td>
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums">
-                        {formatDateDMY(c.submittedAt || c.createdAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                        {formatRM(c.totalSst, false)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
-                        {formatRM(c.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={c.status} />
-                      </td>
-                    </tr>
-                  ))
+                  filteredClaims.map((c) => {
+                    const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                    const isPartial = approvedAmt < c.totalAmount && c.status !== 'REJECTED';
+                    return (
+                      <tr
+                        key={c.id}
+                        onClick={() => onOpenClaim(c.id)}
+                        className="cursor-pointer hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-3 font-mono text-xs font-semibold">{c.claimNo}</td>
+                        <td className="px-4 py-3 text-slate-800">{c.title}</td>
+                        <td className="px-4 py-3 font-mono text-xs tabular-nums">
+                          {formatDateDMY(c.submittedAt || c.createdAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                          {formatRM(c.totalSst, false)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-700 tabular-nums">
+                          {formatRM(c.totalAmount)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                          {c.status === 'REJECTED' ? (
+                            <span className="text-slate-400">—</span>
+                          ) : (
+                            formatRM(approvedAmt)
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={c.status} />
+                            {isPartial && <PartiallyApprovedBadge />}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -603,19 +646,23 @@ export function ReportsView({
                   <th className="px-4 py-3">Employee</th>
                   <th className="px-4 py-3">Current Stage</th>
                   <th className="px-4 py-3 text-right">Days Waiting</th>
-                  <th className="px-5 py-3 text-right">Amount (RM)</th>
+                  <th className="px-4 py-3 text-right">Claimed (RM)</th>
+                  <th className="px-5 py-3 text-right">Approved (RM)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pendingApprovalClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-5 py-8 text-center text-slate-500">
                       No pending approval claims match your filters.
                     </td>
                   </tr>
                 ) : (
                   pendingApprovalClaims.map((c) => {
                     const days = daysWaitingSince(c.lastActionAt);
+                    const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                    const isPartial = approvedAmt < c.totalAmount;
+                    const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
                     return (
                       <tr
                         key={c.id}
@@ -630,7 +677,11 @@ export function ReportsView({
                           {getUserName(c.employeeId)}
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge status={c.status} />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={c.status} />
+                            {overLimitCount > 0 && <OverLimitQueueBadge count={overLimitCount} />}
+                            {isPartial && <PartiallyApprovedBadge />}
+                          </div>
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${
@@ -643,8 +694,11 @@ export function ReportsView({
                         >
                           {days}d
                         </td>
-                        <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums">
+                        <td className="px-4 py-3 text-right font-mono text-slate-700 tabular-nums">
                           {formatRM(c.totalAmount)}
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                          {formatRM(approvedAmt)}
                         </td>
                       </tr>
                     );
@@ -821,23 +875,39 @@ export function ReportsView({
                       </td>
                     </tr>
                   ) : (
-                    approvedUnpaidClaims.map((c) => (
-                      <tr
-                        key={c.id}
-                        onClick={() => onOpenClaim(c.id)}
-                        className="cursor-pointer hover:bg-slate-50"
-                      >
-                        <td className="px-5 py-2.5 font-mono text-xs font-semibold">{c.claimNo}</td>
-                        <td className="px-4 py-2.5 text-xs">{getCompanyName(c.companyId)}</td>
-                        <td className="px-4 py-2.5 font-medium">{getUserName(c.employeeId)}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
-                          {formatDateDMY(c.lastActionAt)}
-                        </td>
-                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
-                          {formatRM(c.totalAmount)}
-                        </td>
-                      </tr>
-                    ))
+                    approvedUnpaidClaims.map((c) => {
+                      const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                      const isPartial = approvedAmt < c.totalAmount;
+                      return (
+                        <tr
+                          key={c.id}
+                          onClick={() => onOpenClaim(c.id)}
+                          className="cursor-pointer hover:bg-slate-50"
+                        >
+                          <td className="px-5 py-2.5 font-mono text-xs font-semibold">
+                            <div>{c.claimNo}</div>
+                            {isPartial && (
+                              <div className="mt-0.5">
+                                <PartiallyApprovedBadge />
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs">{getCompanyName(c.companyId)}</td>
+                          <td className="px-4 py-2.5 font-medium">{getUserName(c.employeeId)}</td>
+                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                            {formatDateDMY(c.lastActionAt)}
+                          </td>
+                          <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                            <div>{formatRM(approvedAmt)}</div>
+                            {isPartial && (
+                              <div className="text-[11px] font-normal text-slate-500">
+                                Claimed {formatRM(c.totalAmount)}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

@@ -80,6 +80,7 @@ function makeClaim(overrides: Partial<Claim> & { id: string }): Claim {
     status,
     lines: [],
     totalAmount: 2500,
+    approvedTotal: overrides.approvedTotal ?? (overrides.totalAmount ?? 2500),
     totalSst: 0,
     routeSnapshot: overrides.routeSnapshot ?? makeStandardRoute(status),
     thresholdSnapshot: 2000,

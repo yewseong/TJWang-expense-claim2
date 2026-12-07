@@ -22,9 +22,16 @@ import {
   approveClaimStep,
   cancelPVAndOptionallyReplace,
   recordPaymentAndIssuePV,
+  rejectClaimStep,
   returnClaimStep,
   updateClaimLineGL,
 } from '../services/workflow';
+import {
+  getLineOverLimitInfo,
+  getOverLimitLines,
+  validateClaimOverLimitDecisions,
+  type LineAmountDecisionInput,
+} from '../domain/approvedAmounts';
 import { canActOnClaim } from '../domain/permissions';
 import {
   formatDateDMY,
@@ -34,9 +41,17 @@ import {
   paymentMethodLabel,
   todayISO,
 } from '../domain/formatters';
-import { FlagBadge } from './StatusBadge';
+import {
+  FlagBadge,
+  OverLimitQueueBadge,
+  PartiallyApprovedBadge,
+} from './StatusBadge';
 import { ReceiptPreview } from './ReceiptPreview';
 import { ConfirmModal } from './ConfirmModal';
+import {
+  buildInitialLineDecisions,
+  OverLimitDecisionPanel,
+} from './OverLimitDecisionPanel';
 
 interface FinanceCheckViewProps {
   currentUser: User;
@@ -60,7 +75,11 @@ export function FinanceCheckView({
 
   // Finance Check state
   const [returnTarget, setReturnTarget] = useState<Claim | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<Claim | null>(null);
   const [approveTarget, setApproveTarget] = useState<Claim | null>(null);
+  const [decisionsByClaim, setDecisionsByClaim] = useState<
+    Record<string, Record<string, LineAmountDecisionInput | undefined>>
+  >({});
 
   // Payment Queue state (selected claims within one employee+company group)
   const [selectedPayClaimIds, setSelectedPayClaimIds] = useState<string[]>([]);
@@ -122,6 +141,23 @@ export function FinanceCheckView({
   const getDept = (id: string) => snapshot.departments.find((d) => d.id === id);
   const getCategory = (id: string) =>
     snapshot.categories.find((c) => c.id === id)?.name || '';
+
+  const getDecisionsForClaim = (claim: Claim) =>
+    decisionsByClaim[claim.id] ?? buildInitialLineDecisions(claim, snapshot.categories);
+
+  const setDecisionForLine = (
+    claim: Claim,
+    lineId: string,
+    val: LineAmountDecisionInput,
+  ) => {
+    setDecisionsByClaim((prev) => ({
+      ...prev,
+      [claim.id]: {
+        ...(prev[claim.id] ?? buildInitialLineDecisions(claim, snapshot.categories)),
+        [lineId]: val,
+      },
+    }));
+  };
 
   // Toggle selection for payment (enforce single employee + company at a time)
   const togglePayClaim = (claim: Claim) => {
@@ -372,6 +408,15 @@ export function FinanceCheckView({
               const compGLs = snapshot.glAccounts.filter(
                 (g) => g.companyId === claim.companyId && g.active,
               );
+              const overLimitLines = getOverLimitLines(claim, snapshot.categories);
+              const claimDecisions = getDecisionsForClaim(claim);
+              const claimDecisionValidation = validateClaimOverLimitDecisions(
+                claim,
+                snapshot.categories,
+                claimDecisions,
+              );
+              const savedApproved = claim.approvedTotal ?? claim.totalAmount;
+              const isPartiallyApproved = savedApproved < claim.totalAmount;
 
               return (
                 <div
@@ -391,125 +436,170 @@ export function FinanceCheckView({
                         <span className="text-sm font-semibold text-slate-900">
                           {claim.title}
                         </span>
+                        <OverLimitQueueBadge count={overLimitLines.length} />
+                        {isPartiallyApproved && <PartiallyApprovedBadge />}
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5">
                         {emp?.fullName} · {comp?.name} ({comp?.pvPrefix}) · {dept?.name}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono text-lg font-bold text-slate-900 tabular-nums">
-                        {formatRM(claim.totalAmount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setReturnTarget(claim)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Return
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setApproveTarget(claim)}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-950"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Approve to Group CFO
-                      </button>
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="text-right mr-1">
+                          <span className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+                            {formatRM(
+                              overLimitLines.length > 0 && claimDecisionValidation.valid
+                                ? claimDecisionValidation.approvedTotal
+                                : savedApproved,
+                            )}
+                          </span>
+                          {(isPartiallyApproved ||
+                            (overLimitLines.length > 0 &&
+                              claimDecisionValidation.valid &&
+                              claimDecisionValidation.approvedTotal < claim.totalAmount)) && (
+                            <div className="text-[11px] text-slate-600">
+                              Claimed {formatRM(claim.totalAmount)}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setRejectTarget(claim)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReturnTarget(claim)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Return
+                        </button>
+                        <button
+                          type="button"
+                          disabled={overLimitLines.length > 0 && !claimDecisionValidation.valid}
+                          onClick={() => setApproveTarget(claim)}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Approve to Group CFO
+                        </button>
+                      </div>
+                      {overLimitLines.length > 0 && !claimDecisionValidation.valid && (
+                        <div className="text-xs font-medium text-amber-900">
+                          {claimDecisionValidation.error}
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Lines with side-by-side receipt & GL account editor */}
                   <div className="divide-y divide-slate-200">
-                    {claim.lines.map((line, idx) => (
-                      <div
-                        key={line.id}
-                        className="grid grid-cols-1 lg:grid-cols-12 gap-5 p-5"
-                      >
-                        <div className="lg:col-span-4">
-                          <ReceiptPreview attachments={line.attachments} compact />
-                        </div>
-                        <div className="lg:col-span-8 space-y-3">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <div className="text-sm font-bold text-slate-900">
-                                Line {idx + 1}: {line.merchant}
-                              </div>
-                              <div className="text-xs text-slate-600 mt-0.5">
-                                {line.description}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
-                                {formatRM(line.amount)}
-                              </div>
-                              <div className="font-mono text-xs text-slate-500">
-                                SST: {formatRM(line.sstAmount)} · {formatDateDMY(line.receiptDate)}
-                              </div>
-                            </div>
+                    {claim.lines.map((line, idx) => {
+                      const { isOverLimit } = getLineOverLimitInfo(line, snapshot.categories);
+                      return (
+                        <div
+                          key={line.id}
+                          className={`grid grid-cols-1 lg:grid-cols-12 gap-5 p-5 ${
+                            isOverLimit ? 'border-l-4 border-l-amber-500' : ''
+                          }`}
+                        >
+                          <div className="lg:col-span-4">
+                            <ReceiptPreview attachments={line.attachments} compact />
                           </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                            <span>Receipt: {line.receiptNo || '—'}</span>
-                            <span>·</span>
-                            <span>Category: {getCategory(line.categoryId)}</span>
-                            {line.flags.map((f, fIdx) => (
-                              <FlagBadge key={`${f.code}-${fIdx}`} flag={f} />
-                            ))}
-                          </div>
-
-                          {line.flags.length > 0 && (
-                            <div className="rounded border border-amber-200 bg-amber-50 p-2.5 space-y-1">
-                              {line.flags.map((f, fIdx) => (
-                                <div
-                                  key={`${f.code}-${fIdx}`}
-                                  className="flex items-start gap-1.5 text-xs text-amber-950"
-                                >
-                                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
-                                  <span>{f.plainText}</span>
+                          <div className="lg:col-span-8 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="text-sm font-bold text-slate-900">
+                                  Line {idx + 1}: {line.merchant}
                                 </div>
+                                <div className="text-xs text-slate-600 mt-0.5">
+                                  {line.description}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                                  {formatRM(line.amount)}
+                                </div>
+                                <div className="font-mono text-xs text-slate-500">
+                                  SST: {formatRM(line.sstAmount)} · {formatDateDMY(line.receiptDate)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                              <span>Receipt: {line.receiptNo || '—'}</span>
+                              <span>·</span>
+                              <span>Category: {getCategory(line.categoryId)}</span>
+                              {line.flags.map((f, fIdx) => (
+                                <FlagBadge key={`${f.code}-${fIdx}`} flag={f} />
                               ))}
                             </div>
-                          )}
 
-                          {/* Editable GL Account dropdown (logged to audit trail) */}
-                          <div className="pt-1">
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                              GL Account ({comp?.pvPrefix}) — changes are logged automatically
-                            </label>
-                            <select
-                              value={line.glAccountId}
-                              onChange={(e) => {
-                                try {
-                                  updateClaimLineGL(
-                                    claim.id,
-                                    line.id,
-                                    e.target.value,
-                                    currentUser,
-                                  );
-                                  onDataChanged();
-                                  setNotice(
-                                    `Updated GL account on ${claim.claimNo} (logged to audit trail).`,
-                                  );
-                                } catch (err: unknown) {
-                                  setNotice(
-                                    (err as Error)?.message || 'Unable to update GL account.',
-                                  );
-                                }
-                              }}
-                              className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono"
-                            >
-                              {compGLs.map((g) => (
-                                <option key={g.id} value={g.id}>
-                                  {g.code} — {g.name}
-                                </option>
-                              ))}
-                            </select>
+                            <OverLimitDecisionPanel
+                              line={line}
+                              categories={snapshot.categories}
+                              canAct={true}
+                              value={claimDecisions[line.id]}
+                              onChange={(val) => setDecisionForLine(claim, line.id, val)}
+                            />
+
+                            {line.flags.length > 0 && (
+                              <div className="rounded border border-amber-200 bg-amber-50 p-2.5 space-y-1">
+                                {line.flags.map((f, fIdx) => (
+                                  <div
+                                    key={`${f.code}-${fIdx}`}
+                                    className="flex items-start gap-1.5 text-xs text-amber-950"
+                                  >
+                                    <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
+                                    <span>{f.plainText}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Editable GL Account dropdown (logged to audit trail) */}
+                            <div className="pt-1">
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                GL Account ({comp?.pvPrefix}) — changes are logged automatically
+                              </label>
+                              <select
+                                value={line.glAccountId}
+                                onChange={(e) => {
+                                  try {
+                                    updateClaimLineGL(
+                                      claim.id,
+                                      line.id,
+                                      e.target.value,
+                                      currentUser,
+                                    );
+                                    onDataChanged();
+                                    setNotice(
+                                      `Updated GL account on ${claim.claimNo} (logged to audit trail).`,
+                                    );
+                                  } catch (err: unknown) {
+                                    setNotice(
+                                      (err as Error)?.message || 'Unable to update GL account.',
+                                    );
+                                  }
+                                }}
+                                className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono"
+                              >
+                                {compGLs.map((g) => (
+                                  <option key={g.id} value={g.id}>
+                                    {g.code} — {g.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -533,10 +623,13 @@ export function FinanceCheckView({
                 selectedPayClaimIds.includes(c.id),
               );
               const groupSelectedTotal = groupSelected.reduce(
-                (s, c) => s + c.totalAmount,
+                (s, c) => s + (c.approvedTotal ?? c.totalAmount),
                 0,
               );
-              const groupAllTotal = group.claims.reduce((s, c) => s + c.totalAmount, 0);
+              const groupAllTotal = group.claims.reduce(
+                (s, c) => s + (c.approvedTotal ?? c.totalAmount),
+                0,
+              );
 
               return (
                 <div
@@ -582,6 +675,8 @@ export function FinanceCheckView({
                   <div className="divide-y divide-slate-100">
                     {group.claims.map((c) => {
                       const checked = selectedPayClaimIds.includes(c.id);
+                      const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                      const isPartial = approvedAmt < c.totalAmount;
                       return (
                         <div
                           key={c.id}
@@ -595,22 +690,24 @@ export function FinanceCheckView({
                               className="h-4 w-4 rounded border-slate-300 text-teal-800"
                             />
                             <div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono text-xs font-bold text-slate-900">
                                   {c.claimNo}
                                 </span>
                                 <span className="text-sm font-medium text-slate-800">
                                   {c.title}
                                 </span>
+                                {isPartial && <PartiallyApprovedBadge />}
                               </div>
                               <div className="text-xs text-slate-500">
                                 Approved {formatDateDMY(c.lastActionAt)} · {c.lines.length} lines
+                                {isPartial && ` · Claimed ${formatRM(c.totalAmount)}`}
                               </div>
                             </div>
                           </label>
                           <div className="flex items-center gap-4">
                             <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                              {formatRM(c.totalAmount)}
+                              {formatRM(approvedAmt)}
                             </span>
                             <button
                               type="button"
@@ -911,18 +1008,34 @@ export function FinanceCheckView({
         </div>
       )}
 
-      {/* Finance Check Approve / Return Modals */}
+      {/* Finance Check Approve / Return / Reject Modals */}
       <ConfirmModal
         open={Boolean(approveTarget)}
         title={`Approve Finance Check — ${approveTarget?.claimNo || ''}`}
-        description={`Confirm all receipts and GL codes for ${approveTarget?.claimNo || ''} (${approveTarget ? formatRM(approveTarget.totalAmount) : ''}) are verified and ready for Group CFO final approval.`}
+        description={(() => {
+          if (!approveTarget) return '';
+          const v = validateClaimOverLimitDecisions(
+            approveTarget,
+            snapshot.categories,
+            getDecisionsForClaim(approveTarget),
+          );
+          const approvedAmt = v.valid
+            ? v.approvedTotal
+            : (approveTarget.approvedTotal ?? approveTarget.totalAmount);
+          return `Confirm all receipts and GL codes for ${approveTarget.claimNo} (Claimed ${formatRM(approveTarget.totalAmount)}, Approved ${formatRM(approvedAmt)}) are verified and ready for Group CFO final approval.`;
+        })()}
         confirmLabel="Approve to Group CFO"
         optionalComment
         reasonLabel="Finance check note (optional)"
         onConfirm={(comment) => {
           if (approveTarget) {
             try {
-              approveClaimStep(approveTarget.id, currentUser, comment);
+              approveClaimStep(
+                approveTarget.id,
+                currentUser,
+                comment,
+                getDecisionsForClaim(approveTarget),
+              );
               setNotice(`Moved ${approveTarget.claimNo} to Group CFO approval queue.`);
               onDataChanged();
             } catch (err: unknown) {
@@ -959,6 +1072,30 @@ export function FinanceCheckView({
         onClose={() => setReturnTarget(null)}
       />
 
+      <ConfirmModal
+        open={Boolean(rejectTarget)}
+        title={`Reject ${rejectTarget?.claimNo || ''}`}
+        description="Rejection is final and closes this claim permanently. Please state a clear reason."
+        confirmLabel="Reject Claim"
+        variant="danger"
+        requireReason
+        reasonLabel="Rejection reason"
+        onConfirm={(comment) => {
+          if (rejectTarget) {
+            try {
+              rejectClaimStep(rejectTarget.id, currentUser, comment);
+              setNotice(`Rejected ${rejectTarget.claimNo}.`);
+              onDataChanged();
+            } catch (err: unknown) {
+              setNotice((err as Error)?.message || 'Unable to reject claim.');
+            } finally {
+              setRejectTarget(null);
+            }
+          }
+        }}
+        onClose={() => setRejectTarget(null)}
+      />
+
       {/* Record Payment Modal */}
       {payModalOpen && selectedPayClaims.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -980,7 +1117,12 @@ export function FinanceCheckView({
                   Total Payment ({selectedPayClaims.length} claim{selectedPayClaims.length > 1 ? 's' : ''})
                 </span>
                 <span className="font-mono text-lg font-bold text-teal-900 tabular-nums">
-                  {formatRM(selectedPayClaims.reduce((s, c) => s + c.totalAmount, 0))}
+                  {formatRM(
+                    selectedPayClaims.reduce(
+                      (s, c) => s + (c.approvedTotal ?? c.totalAmount),
+                      0,
+                    ),
+                  )}
                 </span>
               </div>
 

@@ -5,6 +5,7 @@ import type {
   Category,
   CategoryGLMapping,
   Claim,
+  ClaimLine,
   Company,
   Department,
   GLAccount,
@@ -13,7 +14,29 @@ import type {
   User,
 } from '../types';
 import { ringgitToWords } from '../domain/amountInWords';
+import { computeApprovedTotal } from '../domain/approvedAmounts';
 import { evaluateLineFlags } from '../domain/checks';
+
+type SeedClaimLineInput = Omit<ClaimLine, 'approvedAmount' | 'amountDecisions'> &
+  Partial<Pick<ClaimLine, 'approvedAmount' | 'amountDecisions'>>;
+
+function makeSeedClaim(
+  input: Omit<Claim, 'approvedTotal' | 'lines'> & {
+    approvedTotal?: number;
+    lines: SeedClaimLineInput[];
+  },
+): Claim {
+  const lines: ClaimLine[] = input.lines.map((l) => ({
+    ...l,
+    approvedAmount: l.approvedAmount === undefined ? null : l.approvedAmount,
+    amountDecisions: l.amountDecisions ?? [],
+  }));
+  return {
+    ...input,
+    lines,
+    approvedTotal: input.approvedTotal ?? computeApprovedTotal(lines),
+  };
+}
 
 /**
  * Builds an inline SVG data URL that looks like an authentic Malaysian thermal/tax receipt
@@ -689,8 +712,8 @@ export function createSeedDatabase(): PortalDatabase {
   });
 
   const claims: Claim[] = [
-    // 1. PAID with PV #1 — WAS Accounting (Jason Tan) — sets up receipt MPH-JB-44021 for duplicate demo!
-    {
+    // 1. PAID with PV #1 — WAS Accounting (Jason Tan) — sets up receipt MPH-JB-44021 for duplicate demo + partial approval at stationery limit!
+    makeSeedClaim({
       id: 'clm-001',
       claimNo: 'CLM-2026-0001',
       employeeId: 'usr-emp-was-1',
@@ -700,6 +723,7 @@ export function createSeedDatabase(): PortalDatabase {
       claimMonth: '2026-11',
       status: 'PAID',
       totalAmount: 380.0,
+      approvedTotal: 250.0,
       totalSst: 0,
       thresholdSnapshot: 2000,
       pvId: 'pv-was-001',
@@ -718,6 +742,45 @@ export function createSeedDatabase(): PortalDatabase {
           glAccountId: 'gl-comp-was-6310',
           currency: 'MYR',
           amount: 380.0,
+          approvedAmount: 250.0,
+          amountDecisions: [
+            {
+              id: 'dec-001-1',
+              stepRole: 'HOD',
+              userId: 'usr-hod-was-acc',
+              userName: 'Marcus Tee',
+              timestamp: '2026-11-12T04:10:00.000Z',
+              claimedAmount: 380.0,
+              limitAmount: 250.0,
+              approvedAmount: 250.0,
+              option: 'LIMIT',
+              reason: 'Capped at RM 250.00 stationery policy limit',
+            },
+            {
+              id: 'dec-001-2',
+              stepRole: 'CFO_OFFICE',
+              userId: 'usr-cfo-off-1',
+              userName: 'Siti Nurhaliza Aziz',
+              timestamp: '2026-11-14T03:00:00.000Z',
+              claimedAmount: 380.0,
+              limitAmount: 250.0,
+              approvedAmount: 250.0,
+              option: 'LIMIT',
+              reason: 'Confirmed stationery cap RM 250.00',
+            },
+            {
+              id: 'dec-001-3',
+              stepRole: 'GROUP_CFO',
+              userId: 'usr-cfo',
+              userName: "Dato' Raymond Lim",
+              timestamp: '2026-11-16T06:45:00.000Z',
+              claimedAmount: 380.0,
+              limitAmount: 250.0,
+              approvedAmount: 250.0,
+              option: 'LIMIT',
+              reason: 'Approved at RM 250.00 policy limit',
+            },
+          ],
           sstAmount: 0,
           sstRegNo: '',
           eInvoiceUuid: '',
@@ -747,7 +810,7 @@ export function createSeedDatabase(): PortalDatabase {
           actedByUserId: 'usr-hod-was-acc',
           actedByName: 'Marcus Tee',
           actedAt: '2026-11-12T04:10:00.000Z',
-          comment: 'Approved for client binder prep.',
+          comment: 'Approved for client binder prep, capped at RM 250.00 limit.',
         },
         {
           stepIndex: 1,
@@ -759,7 +822,7 @@ export function createSeedDatabase(): PortalDatabase {
           actedByUserId: 'usr-cfo-off-1',
           actedByName: 'Siti Nurhaliza Aziz',
           actedAt: '2026-11-14T03:00:00.000Z',
-          comment: 'GL 6310 verified.',
+          comment: 'GL 6310 verified; capped at RM 250.00 policy limit.',
         },
         {
           stepIndex: 2,
@@ -771,7 +834,7 @@ export function createSeedDatabase(): PortalDatabase {
           actedByUserId: 'usr-cfo',
           actedByName: "Dato' Raymond Lim",
           actedAt: '2026-11-16T06:45:00.000Z',
-          comment: 'Approved.',
+          comment: 'Approved at RM 250.00 limit.',
         },
       ],
       approvalHistory: [
@@ -790,7 +853,7 @@ export function createSeedDatabase(): PortalDatabase {
           userId: 'usr-hod-was-acc',
           userName: 'Marcus Tee',
           timestamp: '2026-11-12T04:10:00.000Z',
-          comment: 'Approved for client binder prep.',
+          comment: 'Approved for client binder prep, capped at RM 250.00 limit.',
         },
         {
           id: 'ah-001-3',
@@ -799,7 +862,7 @@ export function createSeedDatabase(): PortalDatabase {
           userId: 'usr-cfo-off-1',
           userName: 'Siti Nurhaliza Aziz',
           timestamp: '2026-11-14T03:00:00.000Z',
-          comment: 'GL 6310 verified.',
+          comment: 'GL 6310 verified; capped at RM 250.00 policy limit.',
         },
         {
           id: 'ah-001-4',
@@ -808,6 +871,7 @@ export function createSeedDatabase(): PortalDatabase {
           userId: 'usr-cfo',
           userName: "Dato' Raymond Lim",
           timestamp: '2026-11-16T06:45:00.000Z',
+          comment: 'Approved at RM 250.00 limit.',
         },
         {
           id: 'ah-001-5',
@@ -816,13 +880,13 @@ export function createSeedDatabase(): PortalDatabase {
           userId: 'usr-cfo-off-1',
           userName: 'Siti Nurhaliza Aziz',
           timestamp: '2026-11-18T08:00:00.000Z',
-          comment: 'Paid via IBG — PV WAS-PV-2026-0001 issued.',
+          comment: 'Paid RM 250.00 via IBG — PV WAS-PV-2026-0001 issued.',
         },
       ],
-    },
+    }),
 
     // 2. PAID with PV #2 — WPP CoSec (Rachel Wong) RM 1,250.40 (tests exact prompt amount-in-words!)
-    {
+    makeSeedClaim({
       id: 'clm-002',
       claimNo: 'CLM-2026-0002',
       employeeId: 'usr-emp-wpp-2',
@@ -947,10 +1011,10 @@ export function createSeedDatabase(): PortalDatabase {
           comment: 'Paid via DuitNow — PV WPP-PV-2026-0001 issued.',
         },
       ],
-    },
+    }),
 
     // 3. APPROVED awaiting payment #1 — IWC Tax (Amirul Hakim) RM 745.20
-    {
+    makeSeedClaim({
       id: 'clm-003',
       claimNo: 'CLM-2026-0003',
       employeeId: 'usr-emp-iwc-2',
@@ -1085,10 +1149,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-03T04:00:00.000Z',
         },
       ],
-    },
+    }),
 
     // 4. APPROVED awaiting payment #2 — IWC Tax (Amirul Hakim) RM 510.00 (same employee & company for multi-claim PV demo!)
-    {
+    makeSeedClaim({
       id: 'clm-004',
       claimNo: 'CLM-2026-0004',
       employeeId: 'usr-emp-iwc-2',
@@ -1229,10 +1293,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-04T06:00:00.000Z',
         },
       ],
-    },
+    }),
 
     // 5. PENDING_CFO (below RM 2,000) — WPP Tax (Hafizuddin Roslan) RM 1,285.40
-    {
+    makeSeedClaim({
       id: 'clm-005',
       claimNo: 'CLM-2026-0005',
       employeeId: 'usr-emp-wpp-1',
@@ -1364,10 +1428,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-01T06:30:00.000Z',
         },
       ],
-    },
+    }),
 
     // 6. PENDING_CFO (above RM 2,000, passed HOD + Company Head + Finance Check) — IWC Audit (Chloe Lim) RM 2,640.00
-    {
+    makeSeedClaim({
       id: 'clm-006',
       claimNo: 'CLM-2026-0006',
       employeeId: 'usr-emp-iwc-1',
@@ -1517,10 +1581,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-02T07:15:00.000Z',
         },
       ],
-    },
+    }),
 
-    // 7. PENDING_CFO — HOD's own claim (Marcus Tee, WAS Accounting) — HOD step skipped automatically!
-    {
+    // 7. PENDING_CFO — HOD's own claim (Marcus Tee, WAS Accounting) — HOD step skipped + over-limit meal decided by CFO Office
+    makeSeedClaim({
       id: 'clm-007',
       claimNo: 'CLM-2026-0007',
       employeeId: 'usr-hod-was-acc',
@@ -1530,6 +1594,7 @@ export function createSeedDatabase(): PortalDatabase {
       claimMonth: '2026-11',
       status: 'PENDING_CFO',
       totalAmount: 422.5,
+      approvedTotal: 388.0,
       totalSst: 1.5,
       thresholdSnapshot: 2000,
       submittedAt: '2026-11-30T02:00:00.000Z',
@@ -1574,6 +1639,21 @@ export function createSeedDatabase(): PortalDatabase {
           glAccountId: 'gl-comp-was-6200',
           currency: 'MYR',
           amount: 184.5,
+          approvedAmount: 150.0,
+          amountDecisions: [
+            {
+              id: 'dec-007-1',
+              stepRole: 'CFO_OFFICE',
+              userId: 'usr-cfo-off-1',
+              userName: 'Siti Nurhaliza Aziz',
+              timestamp: '2026-12-03T08:00:00.000Z',
+              claimedAmount: 184.5,
+              limitAmount: 150.0,
+              approvedAmount: 150.0,
+              option: 'LIMIT',
+              reason: 'Team working lunch capped at RM 150.00 meals policy limit',
+            },
+          ],
           sstAmount: 0,
           sstRegNo: '',
           eInvoiceUuid: '',
@@ -1625,7 +1705,7 @@ export function createSeedDatabase(): PortalDatabase {
           actedByUserId: 'usr-cfo-off-1',
           actedByName: 'Siti Nurhaliza Aziz',
           actedAt: '2026-12-03T08:00:00.000Z',
-          comment: 'No-receipt declaration noted for hawker lunch.',
+          comment: 'No-receipt declaration noted; Kopitiam Sentosa capped at RM 150.00 limit.',
         },
         {
           stepIndex: 2,
@@ -1652,12 +1732,13 @@ export function createSeedDatabase(): PortalDatabase {
           userId: 'usr-cfo-off-1',
           userName: 'Siti Nurhaliza Aziz',
           timestamp: '2026-12-03T08:00:00.000Z',
+          comment: 'No-receipt declaration noted; Kopitiam Sentosa capped at RM 150.00 limit.',
         },
       ],
-    },
+    }),
 
     // 8. FINANCE_CHECK with POSSIBLE DUPLICATE FLAG! — WAS Accounting (Jason Tan) RM 615.00
-    {
+    makeSeedClaim({
       id: 'clm-008',
       claimNo: 'CLM-2026-0008',
       employeeId: 'usr-emp-was-1',
@@ -1778,10 +1859,10 @@ export function createSeedDatabase(): PortalDatabase {
           comment: 'Please check MPH receipt in finance.',
         },
       ],
-    },
+    }),
 
     // 9. PENDING_COMPANY_HEAD (above RM 2,000) — IWC Tax (Amirul Hakim) RM 2,380.00
-    {
+    makeSeedClaim({
       id: 'clm-009',
       claimNo: 'CLM-2026-0009',
       employeeId: 'usr-emp-iwc-2',
@@ -1909,10 +1990,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-04T02:30:00.000Z',
         },
       ],
-    },
+    }),
 
-    // 10. PENDING_HOD (below RM 2,000) — IWC Audit (Chloe Lim) RM 482.50
-    {
+    // 10. PENDING_HOD (below RM 2,000) — IWC Audit (Chloe Lim) RM 402.50 (includes over-limit Meals line)
+    makeSeedClaim({
       id: 'clm-010',
       claimNo: 'CLM-2026-0010',
       employeeId: 'usr-emp-iwc-1',
@@ -1921,8 +2002,8 @@ export function createSeedDatabase(): PortalDatabase {
       title: 'December 2026 JB Client Audit Visits',
       claimMonth: '2026-12',
       status: 'PENDING_HOD',
-      totalAmount: 192.5,
-      totalSst: 1.5,
+      totalAmount: 402.5,
+      totalSst: 13.5,
       thresholdSnapshot: 2000,
       submittedAt: '2026-12-04T08:15:00.000Z',
       lastActionAt: '2026-12-04T08:15:00.000Z',
@@ -2004,6 +2085,33 @@ export function createSeedDatabase(): PortalDatabase {
           aiConfirmed: true,
           flags: [],
         },
+        {
+          id: 'ln-010-4',
+          receiptDate: '2026-12-03',
+          merchant: 'Secret Recipe Taman Sentosa',
+          receiptNo: 'SR-2026-4410',
+          description: 'Audit team & client controller working lunch (4 pax)',
+          categoryId: 'cat-meals',
+          glAccountId: 'gl-comp-iwc-6200',
+          currency: 'MYR',
+          amount: 210.0,
+          sstAmount: 12.0,
+          sstRegNo: 'W10-1808-31005521',
+          eInvoiceUuid: '',
+          attachments: [
+            {
+              id: 'att-010-4',
+              fileName: 'SR-2026-4410.svg',
+              mimeType: 'image/svg+xml',
+              dataUrl: rcpDinner,
+              uploadedAt: '2026-12-04T08:06:00.000Z',
+            },
+          ],
+          noReceipt: false,
+          noReceiptReason: '',
+          aiConfirmed: true,
+          flags: [],
+        },
       ],
       routeSnapshot: [
         {
@@ -2041,10 +2149,10 @@ export function createSeedDatabase(): PortalDatabase {
           timestamp: '2026-12-04T08:15:00.000Z',
         },
       ],
-    },
+    }),
 
     // 11. RETURNED — WAS Payroll (Kavitha Devi) RM 340.00
-    {
+    makeSeedClaim({
       id: 'clm-011',
       claimNo: 'CLM-2026-0011',
       employeeId: 'usr-emp-was-2',
@@ -2157,7 +2265,7 @@ export function createSeedDatabase(): PortalDatabase {
           comment: 'Please attach the clinic receipt and confirm SST on the OldTown receipt.',
         },
       ],
-    },
+    }),
   ];
 
   // Evaluate automatic flags cleanly across all seeded claims so duplicates, limits, non-MYR, etc. are live
@@ -2190,9 +2298,9 @@ export function createSeedDatabase(): PortalDatabase {
       paymentMethod: 'IBG_DUITNOW',
       paymentReference: 'IBG20261118004912',
       payingBankAccount: 'Public Bank Operating — 3188-7710-44',
-      totalAmount: 380.0,
+      totalAmount: 250.0,
       totalSst: 0,
-      amountInWords: ringgitToWords(380.0),
+      amountInWords: ringgitToWords(250.0),
       status: 'ISSUED',
       preparedBy: {
         userId: 'usr-cfo-off-1',
@@ -2280,7 +2388,7 @@ export function createSeedDatabase(): PortalDatabase {
       action: 'PV_ISSUED',
       entityType: 'CLAIM',
       entityId: 'clm-001',
-      after: { pvNo: 'WAS-PV-2026-0001', amount: 380.0 },
+      after: { pvNo: 'WAS-PV-2026-0001', amount: 250.0 },
       comment: 'Payment recorded via IBG (IBG20261118004912)',
     },
     {
@@ -2334,7 +2442,7 @@ export function createSeedDatabase(): PortalDatabase {
       action: 'CLAIM_SUBMITTED',
       entityType: 'CLAIM',
       entityId: 'clm-010',
-      after: { claimNo: 'CLM-2026-0010', totalAmount: 192.5, routeSteps: 3 },
+      after: { claimNo: 'CLM-2026-0010', totalAmount: 402.5, routeSteps: 3 },
       comment: 'Submitted to Daniel Ooi (HOD).',
     },
   ];
@@ -2355,7 +2463,7 @@ export function createSeedDatabase(): PortalDatabase {
       id: 'ntf-2',
       userId: 'usr-hod-iwc-audit',
       title: 'New claim submitted by Chloe Lim',
-      message: 'CLM-2026-0010 (RM 192.50) — December 2026 JB Client Audit Visits requires HOD approval.',
+      message: 'CLM-2026-0010 (RM 402.50) — December 2026 JB Client Audit Visits requires HOD approval.',
       emailPreviewNote: 'Email would be sent to daniel.ooi@wanggroup.my',
       entityType: 'CLAIM',
       entityId: 'clm-010',

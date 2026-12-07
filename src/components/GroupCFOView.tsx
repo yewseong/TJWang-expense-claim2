@@ -14,6 +14,12 @@ import {
   formatDateDMY,
   formatRM,
 } from '../domain/formatters';
+import {
+  getLineOverLimitInfo,
+  getOverLimitLines,
+  validateClaimOverLimitDecisions,
+  type LineAmountDecisionInput,
+} from '../domain/approvedAmounts';
 import { canActOnClaim } from '../domain/permissions';
 import {
   approveClaimStep,
@@ -22,6 +28,14 @@ import {
 } from '../services/workflow';
 import { ReceiptPreview } from './ReceiptPreview';
 import { ConfirmModal } from './ConfirmModal';
+import {
+  OverLimitQueueBadge,
+  PartiallyApprovedBadge,
+} from './StatusBadge';
+import {
+  buildInitialLineDecisions,
+  OverLimitDecisionPanel,
+} from './OverLimitDecisionPanel';
 
 interface GroupCFOViewProps {
   currentUser: User;
@@ -39,6 +53,9 @@ export function GroupCFOView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState('');
+  const [decisionsByClaim, setDecisionsByClaim] = useState<
+    Record<string, Record<string, LineAmountDecisionInput | undefined>>
+  >({});
   const [modalState, setModalState] = useState<{
     type: 'batch_approve' | 'single_approve' | 'return' | 'reject';
     claim?: Claim;
@@ -52,37 +69,66 @@ export function GroupCFOView({
     [snapshot.claims, currentUser],
   );
 
+  const batchEligibleClaims = useMemo(
+    () =>
+      queueClaims.filter(
+        (c) => getOverLimitLines(c, snapshot.categories).length === 0,
+      ),
+    [queueClaims, snapshot.categories],
+  );
+
   const totalQueueAmount = useMemo(
-    () => queueClaims.reduce((s, c) => s + c.totalAmount, 0),
+    () => queueClaims.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0),
     [queueClaims],
   );
 
   const selectedClaims = useMemo(
-    () => queueClaims.filter((c) => selectedIds.includes(c.id)),
-    [queueClaims, selectedIds],
+    () =>
+      batchEligibleClaims.filter((c) => selectedIds.includes(c.id)),
+    [batchEligibleClaims, selectedIds],
   );
 
   const selectedTotal = useMemo(
-    () => selectedClaims.reduce((s, c) => s + c.totalAmount, 0),
+    () => selectedClaims.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0),
     [selectedClaims],
   );
 
   const toggleSelect = (id: string) => {
+    const target = queueClaims.find((c) => c.id === id);
+    if (!target || getOverLimitLines(target, snapshot.categories).length > 0) return;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
   const toggleSelectAll = () => {
-    if (selectedClaims.length === queueClaims.length) {
+    if (batchEligibleClaims.length === 0) return;
+    if (selectedClaims.length === batchEligibleClaims.length) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(queueClaims.map((c) => c.id));
+      setSelectedIds(batchEligibleClaims.map((c) => c.id));
     }
   };
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const getDecisionsForClaim = (claim: Claim) =>
+    decisionsByClaim[claim.id] ?? buildInitialLineDecisions(claim, snapshot.categories);
+
+  const setDecisionForLine = (
+    claim: Claim,
+    lineId: string,
+    val: LineAmountDecisionInput,
+  ) => {
+    setDecisionsByClaim((prev) => ({
+      ...prev,
+      [claim.id]: {
+        ...(prev[claim.id] ?? buildInitialLineDecisions(claim, snapshot.categories)),
+        [lineId]: val,
+      },
+    }));
   };
 
   const getEmployee = (id: string) => snapshot.users.find((u) => u.id === id);
@@ -106,7 +152,12 @@ export function GroupCFOView({
         setSelectedIds([]);
         setFeedback(`Approved ${count} claim${count > 1 ? 's' : ''} for payment.`);
       } else if (modalState.type === 'single_approve' && modalState.claim) {
-        approveClaimStep(modalState.claim.id, currentUser, comment);
+        approveClaimStep(
+          modalState.claim.id,
+          currentUser,
+          comment,
+          getDecisionsForClaim(modalState.claim),
+        );
         setSelectedIds((prev) => prev.filter((x) => x !== modalState.claim?.id));
         setFeedback(`Approved ${modalState.claim.claimNo} for payment.`);
       } else if (modalState.type === 'return' && modalState.claim) {
@@ -161,14 +212,16 @@ export function GroupCFOView({
             <label className="inline-flex items-center gap-3 cursor-pointer select-none">
               <input
                 type="checkbox"
+                disabled={batchEligibleClaims.length === 0}
                 checked={
-                  queueClaims.length > 0 && selectedClaims.length === queueClaims.length
+                  batchEligibleClaims.length > 0 &&
+                  selectedClaims.length === batchEligibleClaims.length
                 }
                 onChange={toggleSelectAll}
-                className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900"
+                className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900 disabled:opacity-40"
               />
               <span className="text-lg font-semibold text-slate-950">
-                Select all ({queueClaims.length})
+                Select all eligible ({batchEligibleClaims.length})
               </span>
             </label>
 
@@ -209,9 +262,23 @@ export function GroupCFOView({
             const comp = getCompany(claim.companyId);
             const dept = getDept(claim.departmentId);
             const isExpanded = Boolean(expandedIds[claim.id]);
-            const isChecked = selectedIds.includes(claim.id);
+            const overLimitLines = getOverLimitLines(claim, snapshot.categories);
+            const hasOverLimit = overLimitLines.length > 0;
+            const isChecked = !hasOverLimit && selectedIds.includes(claim.id);
             const allFlags = claim.lines.flatMap((l) => l.flags);
             const waitingDays = daysWaitingSince(claim.lastActionAt);
+            const claimDecisions = getDecisionsForClaim(claim);
+            const claimDecisionValidation = validateClaimOverLimitDecisions(
+              claim,
+              snapshot.categories,
+              claimDecisions,
+            );
+            const savedApproved = claim.approvedTotal ?? claim.totalAmount;
+            const effectiveApproved =
+              hasOverLimit && claimDecisionValidation.valid
+                ? claimDecisionValidation.approvedTotal
+                : savedApproved;
+            const isPartiallyApproved = savedApproved < claim.totalAmount;
 
             return (
               <div
@@ -223,13 +290,16 @@ export function GroupCFOView({
                 {/* Row Summary */}
                 <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex items-start gap-4 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleSelect(claim.id)}
-                      aria-label={`Select claim ${claim.claimNo}`}
-                      className="mt-1.5 h-6 w-6 rounded border-2 border-slate-700 text-teal-900 shrink-0 cursor-pointer"
-                    />
+                    <div className="flex flex-col items-start gap-1 shrink-0">
+                      <input
+                        type="checkbox"
+                        disabled={hasOverLimit}
+                        checked={isChecked}
+                        onChange={() => toggleSelect(claim.id)}
+                        aria-label={`Select claim ${claim.claimNo}`}
+                        className="mt-1.5 h-6 w-6 rounded border-2 border-slate-700 text-teal-900 shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <span className="text-xl font-bold text-slate-950">
@@ -238,6 +308,7 @@ export function GroupCFOView({
                         <span className="text-base font-medium text-slate-700">
                           {comp?.name} · {dept?.name}
                         </span>
+                        {isPartiallyApproved && <PartiallyApprovedBadge large />}
                       </div>
                       <div className="mt-1 text-lg text-slate-900">
                         {claim.title}
@@ -248,10 +319,18 @@ export function GroupCFOView({
                         <span>Submitted {formatDateDMY(claim.submittedAt || claim.createdAt)}</span>
                         <span>Waiting {waitingDays} day{waitingDays !== 1 ? 's' : ''}</span>
                       </div>
+                      {hasOverLimit && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <OverLimitQueueBadge count={overLimitLines.length} large />
+                          <span className="text-base font-semibold text-amber-900">
+                            Review individually — over limit
+                          </span>
+                        </div>
+                      )}
                       {allFlags.length > 0 && (
                         <div className="mt-2 inline-flex items-center gap-2 rounded border border-amber-500 bg-amber-100 px-3 py-1 text-base font-semibold text-amber-950">
                           <AlertTriangle className="h-5 w-5 shrink-0" />
-                          {allFlags.length} item{allFlags.length > 1 ? 's' : ''} flagged — click Details to inspect
+                          {allFlags.length} item{allFlags.length > 1 ? 's' : ''} flagged — click View Receipts to inspect
                         </div>
                       )}
                     </div>
@@ -259,10 +338,17 @@ export function GroupCFOView({
 
                   <div className="flex flex-wrap items-center justify-between lg:justify-end gap-4 border-t lg:border-t-0 border-slate-200 pt-4 lg:pt-0 shrink-0">
                     <div className="text-left lg:text-right">
-                      <div className="text-sm text-slate-600">Claim Total</div>
-                      <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
-                        {formatRM(claim.totalAmount)}
+                      <div className="text-sm text-slate-600">
+                        {isPartiallyApproved ? 'Approved Total' : 'Claim Total'}
                       </div>
+                      <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
+                        {formatRM(savedApproved)}
+                      </div>
+                      {isPartiallyApproved && (
+                        <div className="text-sm font-medium text-slate-600">
+                          Claimed {formatRM(claim.totalAmount)}
+                        </div>
+                      )}
                     </div>
 
                     <button
@@ -319,71 +405,86 @@ export function GroupCFOView({
 
                     {/* Line by Line beside Receipts */}
                     <div className="space-y-4">
-                      {claim.lines.map((line, lIdx) => (
-                        <div
-                          key={line.id}
-                          className="rounded-lg border border-slate-300 bg-white p-5 grid grid-cols-1 lg:grid-cols-12 gap-5"
-                        >
-                          <div className="lg:col-span-5">
-                            <ReceiptPreview attachments={line.attachments} />
-                          </div>
-                          <div className="lg:col-span-7 space-y-3">
-                            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
-                              <div className="text-xl font-bold text-slate-950">
-                                {lIdx + 1}. {line.merchant}
-                              </div>
-                              <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
-                                {formatCurrencyAmount(line.amount, line.currency)}
-                              </div>
+                      {claim.lines.map((line, lIdx) => {
+                        const { isOverLimit } = getLineOverLimitInfo(line, snapshot.categories);
+                        return (
+                          <div
+                            key={line.id}
+                            className={`rounded-lg border border-slate-300 bg-white p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 ${
+                              isOverLimit ? 'border-l-4 border-l-amber-500' : ''
+                            }`}
+                          >
+                            <div className="lg:col-span-5">
+                              <ReceiptPreview attachments={line.attachments} />
                             </div>
+                            <div className="lg:col-span-7 space-y-3">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
+                                <div className="text-xl font-bold text-slate-950">
+                                  {lIdx + 1}. {line.merchant}
+                                </div>
+                                <div className="font-mono text-2xl font-bold text-slate-950 tabular-nums">
+                                  {formatCurrencyAmount(line.amount, line.currency)}
+                                </div>
+                              </div>
 
-                            <div className="text-lg text-slate-900">{line.description}</div>
+                              <div className="text-lg text-slate-900">{line.description}</div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-base text-slate-800">
-                              <div>
-                                <span className="font-semibold">Date:</span>{' '}
-                                <span className="font-mono">{formatDateDMY(line.receiptDate)}</span>
-                              </div>
-                              <div>
-                                <span className="font-semibold">Receipt No.:</span>{' '}
-                                <span className="font-mono">{line.receiptNo || 'None'}</span>
-                              </div>
-                              <div>
-                                <span className="font-semibold">Category:</span>{' '}
-                                {getCategory(line.categoryId)}
-                              </div>
-                              <div>
-                                <span className="font-semibold">GL Account:</span>{' '}
-                                <span className="font-mono">{getGL(line.glAccountId)}</span>
-                              </div>
-                              {line.sstAmount > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-base text-slate-800">
                                 <div>
-                                  <span className="font-semibold">SST:</span>{' '}
-                                  <span className="font-mono">{formatRM(line.sstAmount)}</span>
+                                  <span className="font-semibold">Date:</span>{' '}
+                                  <span className="font-mono">{formatDateDMY(line.receiptDate)}</span>
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Receipt No.:</span>{' '}
+                                  <span className="font-mono">{line.receiptNo || 'None'}</span>
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Category:</span>{' '}
+                                  {getCategory(line.categoryId)}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">GL Account:</span>{' '}
+                                  <span className="font-mono">{getGL(line.glAccountId)}</span>
+                                </div>
+                                {line.sstAmount > 0 && (
+                                  <div>
+                                    <span className="font-semibold">SST:</span>{' '}
+                                    <span className="font-mono">{formatRM(line.sstAmount)}</span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Over-limit decision panel (large text for cfo-mode) */}
+                              <OverLimitDecisionPanel
+                                line={line}
+                                categories={snapshot.categories}
+                                canAct={true}
+                                value={claimDecisions[line.id]}
+                                onChange={(val) => setDecisionForLine(claim, line.id, val)}
+                                largeText
+                              />
+
+                              {/* Plain-word flags */}
+                              {line.flags.length > 0 && (
+                                <div className="rounded-md border-2 border-amber-500 bg-amber-50 p-4 space-y-2">
+                                  <div className="text-base font-bold text-amber-950">
+                                    Points to Note
+                                  </div>
+                                  {line.flags.map((f, fIdx) => (
+                                    <div
+                                      key={`${f.code}-${fIdx}`}
+                                      className="flex items-start gap-2.5 text-base text-amber-950"
+                                    >
+                                      <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                                      <span>{f.plainText}</span>
+                                    </div>
+                                  ))}
                                 </div>
                               )}
                             </div>
-
-                            {/* Plain-word flags */}
-                            {line.flags.length > 0 && (
-                              <div className="rounded-md border-2 border-amber-500 bg-amber-50 p-4 space-y-2">
-                                <div className="text-base font-bold text-amber-950">
-                                  Points to Note
-                                </div>
-                                {line.flags.map((f, fIdx) => (
-                                  <div
-                                    key={`${f.code}-${fIdx}`}
-                                    className="flex items-start gap-2.5 text-base text-amber-950"
-                                  >
-                                    <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
-                                    <span>{f.plainText}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {/* Large Individual Action Buttons */}
@@ -396,31 +497,39 @@ export function GroupCFOView({
                         Open full claim &amp; audit trail
                       </button>
 
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setModalState({ type: 'reject', claim })}
-                          className="inline-flex items-center gap-2 rounded-lg border-2 border-red-700 bg-white px-5 py-3 text-base font-bold text-red-800 hover:bg-red-50"
-                        >
-                          <XCircle className="h-5 w-5" />
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setModalState({ type: 'return', claim })}
-                          className="inline-flex items-center gap-2 rounded-lg border-2 border-amber-700 bg-amber-50 px-5 py-3 text-base font-bold text-amber-950 hover:bg-amber-100"
-                        >
-                          <RotateCcw className="h-5 w-5" />
-                          Return
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setModalState({ type: 'single_approve', claim })}
-                          className="inline-flex items-center gap-2 rounded-lg bg-teal-900 px-6 py-3 text-base font-bold text-white hover:bg-teal-950"
-                        >
-                          <CheckCircle2 className="h-5 w-5" />
-                          Approve {formatRM(claim.totalAmount)}
-                        </button>
+                      <div className="flex flex-col items-end gap-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setModalState({ type: 'reject', claim })}
+                            className="inline-flex items-center gap-2 rounded-lg border-2 border-red-700 bg-white px-5 py-3 text-base font-bold text-red-800 hover:bg-red-50"
+                          >
+                            <XCircle className="h-5 w-5" />
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalState({ type: 'return', claim })}
+                            className="inline-flex items-center gap-2 rounded-lg border-2 border-amber-700 bg-amber-50 px-5 py-3 text-base font-bold text-amber-950 hover:bg-amber-100"
+                          >
+                            <RotateCcw className="h-5 w-5" />
+                            Return
+                          </button>
+                          <button
+                            type="button"
+                            disabled={hasOverLimit && !claimDecisionValidation.valid}
+                            onClick={() => setModalState({ type: 'single_approve', claim })}
+                            className="inline-flex items-center gap-2 rounded-lg bg-teal-900 px-6 py-3 text-base font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <CheckCircle2 className="h-5 w-5" />
+                            Approve {formatRM(effectiveApproved)}
+                          </button>
+                        </div>
+                        {hasOverLimit && !claimDecisionValidation.valid && (
+                          <div className="text-base font-semibold text-amber-950">
+                            {claimDecisionValidation.error}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -446,7 +555,19 @@ export function GroupCFOView({
       <ConfirmModal
         open={modalState?.type === 'single_approve'}
         title={`Approve ${modalState?.claim?.claimNo || ''}`}
-        description={`Confirm final approval for ${modalState?.claim ? formatRM(modalState.claim.totalAmount) : ''}.`}
+        description={(() => {
+          const target = modalState?.claim;
+          if (!target) return '';
+          const v = validateClaimOverLimitDecisions(
+            target,
+            snapshot.categories,
+            getDecisionsForClaim(target),
+          );
+          const approvedAmt = v.valid
+            ? v.approvedTotal
+            : (target.approvedTotal ?? target.totalAmount);
+          return `Confirm final approval (Claimed ${formatRM(target.totalAmount)}, Approved ${formatRM(approvedAmt)}).`;
+        })()}
         confirmLabel="Confirm Approval"
         optionalComment
         reasonLabel="Optional comment"

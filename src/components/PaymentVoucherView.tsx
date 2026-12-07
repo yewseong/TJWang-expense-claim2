@@ -8,6 +8,7 @@ import {
   paymentMethodLabel,
 } from '../domain/formatters';
 import { CompanyLogo } from './StatusBadge';
+import { decisionOptionLabel } from './OverLimitDecisionPanel';
 
 interface PaymentVoucherViewProps {
   pv: PaymentVoucher;
@@ -230,34 +231,46 @@ export function PaymentVoucherView({
               </tr>
             </thead>
             <tbody>
-              {voucherLines.map((row, idx) => (
-                <tr key={row.line.id}>
-                  <td className="border border-slate-300 px-2.5 py-2 text-center font-mono">
-                    {idx + 1}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                    {formatDateDMY(row.line.receiptDate)}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2">
-                    <div className="font-semibold text-slate-900">{row.line.merchant}</div>
-                    <div className="text-slate-700">{row.line.description}</div>
-                    {row.line.receiptNo && (
-                      <div className="font-mono text-[10px] text-slate-500">
-                        Ref: {row.line.receiptNo} ({row.claimNo})
-                      </div>
-                    )}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2 font-mono text-[11px] text-slate-800">
-                    {getGL(row.line.glAccountId)}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums">
-                    {formatRM(row.line.sstAmount, false)}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2 text-right font-mono font-medium tabular-nums">
-                    {formatRM(row.line.amount, false)}
-                  </td>
-                </tr>
-              ))}
+              {voucherLines.map((row, idx) => {
+                const effectiveAmount = row.line.approvedAmount ?? row.line.amount;
+                const isAdjusted = effectiveAmount < row.line.amount;
+                const latestDecision =
+                  row.line.amountDecisions?.[row.line.amountDecisions.length - 1];
+                return (
+                  <tr key={row.line.id}>
+                    <td className="border border-slate-300 px-2.5 py-2 text-center font-mono">
+                      {idx + 1}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                      {formatDateDMY(row.line.receiptDate)}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2">
+                      <div className="font-semibold text-slate-900">{row.line.merchant}</div>
+                      <div className="text-slate-700">{row.line.description}</div>
+                      {row.line.receiptNo && (
+                        <div className="font-mono text-[10px] text-slate-500">
+                          Ref: {row.line.receiptNo} ({row.claimNo})
+                        </div>
+                      )}
+                      {isAdjusted && (
+                        <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+                          Claimed {formatRM(row.line.amount)}; approved {formatRM(effectiveAmount)}{' '}
+                          ({latestDecision ? decisionOptionLabel(latestDecision.option) : 'adjusted'})
+                        </div>
+                      )}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2 font-mono text-[11px] text-slate-800">
+                      {getGL(row.line.glAccountId)}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums">
+                      {formatRM(row.line.sstAmount, false)}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2 text-right font-mono font-medium tabular-nums">
+                      {formatRM(effectiveAmount, false)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="bg-slate-50 font-bold text-slate-950">

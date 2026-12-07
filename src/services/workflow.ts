@@ -1,4 +1,5 @@
 import type {
+  AmountDecision,
   Claim,
   ClaimLine,
   PaymentMethod,
@@ -7,6 +8,11 @@ import type {
 } from '../types';
 import * as db from './db';
 import { ringgitToWords } from '../domain/amountInWords';
+import {
+  computeApprovedTotal,
+  validateClaimOverLimitDecisions,
+  type LineAmountDecisionInput,
+} from '../domain/approvedAmounts';
 import { evaluateLineFlags, recomputeClaimTotals } from '../domain/checks';
 import { formatRM, todayISO } from '../domain/formatters';
 import {
@@ -25,7 +31,11 @@ import {
   resetRouteForResubmission,
 } from '../domain/routing';
 
-function notifyApproversForCurrentStep(claim: Claim, actorName: string): void {
+function notifyApproversForCurrentStep(
+  claim: Claim,
+  actorName: string,
+  decisionSummary?: string,
+): void {
   const step = getCurrentActiveStep(claim);
   if (!step) return;
   const users = db.getUsers().filter((u) => u.status === 'ACTIVE');
@@ -49,11 +59,15 @@ function notifyApproversForCurrentStep(claim: Claim, actorName: string): void {
   }
 
   const claimant = users.find((u) => u.id === claim.employeeId);
+  const amountText =
+    claim.approvedTotal < claim.totalAmount
+      ? `Claimed ${formatRM(claim.totalAmount)}, Approved ${formatRM(claim.approvedTotal)}`
+      : formatRM(claim.totalAmount);
   for (const r of recipients) {
     db.addNotification({
       userId: r.id,
       title: `Claim ${claim.claimNo} waiting for ${step.role.replace('_', ' ')}`,
-      message: `${claimant?.fullName || actorName} — ${claim.title} (${formatRM(claim.totalAmount)}) requires your action.`,
+      message: `${claimant?.fullName || actorName} — ${claim.title} (${amountText}) requires your action.${decisionSummary ? ` ${decisionSummary}` : ''}`,
       emailPreviewNote: `Email would be sent to ${r.email}`,
       entityType: 'CLAIM',
       entityId: claim.id,
@@ -105,8 +119,19 @@ export function saveOrSubmitClaim(params: {
   const year = Number(claimMonth.slice(0, 4)) || new Date().getFullYear();
   const claimNo = existing ? existing.claimNo : generateNextClaimNumber(year, allClaims);
 
-  const linesWithFlags = refreshLineFlagsForClaim(claimId, employee.id, params.lines);
+  const linesWithFlags = refreshLineFlagsForClaim(claimId, employee.id, params.lines).map(
+    (line) => ({
+      ...line,
+      approvedAmount: submit ? null : (line.approvedAmount ?? null),
+      amountDecisions: submit
+        ? existing?.status === 'RETURNED'
+          ? []
+          : line.amountDecisions || []
+        : line.amountDecisions || [],
+    }),
+  );
   const { totalAmount, totalSst } = recomputeClaimTotals(linesWithFlags);
+  const approvedTotal = computeApprovedTotal(linesWithFlags);
 
   // Log AI extracted vs employee confirmed values if AI data is present on any line
   const aiDiffs = linesWithFlags
@@ -143,6 +168,7 @@ export function saveOrSubmitClaim(params: {
       status: existing?.status === 'RETURNED' ? 'RETURNED' : 'DRAFT',
       lines: linesWithFlags,
       totalAmount,
+      approvedTotal,
       totalSst,
       routeSnapshot: existing?.routeSnapshot || [],
       thresholdSnapshot: existing?.thresholdSnapshot ?? null,
@@ -202,6 +228,7 @@ export function saveOrSubmitClaim(params: {
     status: nextStatus,
     lines: linesWithFlags,
     totalAmount,
+    approvedTotal,
     totalSst,
     routeSnapshot,
     thresholdSnapshot,
@@ -262,7 +289,12 @@ export function saveOrSubmitClaim(params: {
   return submittedClaim;
 }
 
-export function approveClaimStep(claimId: string, actor: User, comment?: string): Claim {
+export function approveClaimStep(
+  claimId: string,
+  actor: User,
+  comment?: string,
+  lineDecisions?: Record<string, LineAmountDecisionInput | undefined>,
+): Claim {
   const claim = db.getClaimById(claimId);
   if (!claim) throw new Error('Claim not found.');
   if (!canActOnClaim(actor, claim)) {
@@ -271,18 +303,71 @@ export function approveClaimStep(claimId: string, actor: User, comment?: string)
   const activeStep = getCurrentActiveStep(claim);
   if (!activeStep) throw new Error('No pending approval step found.');
 
+  const categories = db.getCategories();
+  const validation = validateClaimOverLimitDecisions(claim, categories, lineDecisions);
+  if (!validation.valid) {
+    throw new Error(validation.error);
+  }
+
   const now = new Date().toISOString();
+  const decidedLogs: Array<{
+    line: ClaimLine;
+    beforeApproved: number;
+    decision: AmountDecision;
+  }> = [];
+
+  const updatedLines = claim.lines.map((line) => {
+    const res = validation.resolvedByLineId[line.id];
+    if (!res) return line;
+    const beforeApproved = line.approvedAmount ?? line.amount;
+    const decision: AmountDecision = {
+      id: db.uid('dec'),
+      stepRole: activeStep.role,
+      userId: actor.id,
+      userName: actor.fullName,
+      timestamp: now,
+      claimedAmount: line.amount,
+      limitAmount: res.limitAmount,
+      approvedAmount: res.approvedAmount,
+      option: res.option,
+      reason: res.reason,
+    };
+    decidedLogs.push({ line, beforeApproved, decision });
+    return {
+      ...line,
+      approvedAmount: res.approvedAmount,
+      amountDecisions: [...(line.amountDecisions || []), decision],
+    };
+  });
+
+  const approvedTotal = computeApprovedTotal(updatedLines);
+  const decisionSummary =
+    decidedLogs.length > 0
+      ? `Over-limit decisions: ${decidedLogs
+          .map(
+            ({ line, decision }) =>
+              `${line.merchant} approved at ${formatRM(decision.approvedAmount)} of ${formatRM(line.amount)} (${decision.option.toLowerCase()}${decision.reason ? ` — "${decision.reason}"` : ''})`,
+          )
+          .join('; ')}`
+      : '';
+
+  const combinedComment = [comment?.trim(), decisionSummary]
+    .filter(Boolean)
+    .join(' | ');
+
   const { updatedRoute, nextStatus } = advanceRouteOnApprove(
     claim.routeSnapshot,
     activeStep.stepIndex,
     actor,
     now,
-    comment,
+    combinedComment || undefined,
   );
 
   const updated: Claim = {
     ...claim,
     status: nextStatus,
+    lines: updatedLines,
+    approvedTotal,
     routeSnapshot: updatedRoute,
     approvalHistory: [
       ...claim.approvalHistory,
@@ -293,7 +378,7 @@ export function approveClaimStep(claimId: string, actor: User, comment?: string)
         userId: actor.id,
         userName: actor.fullName,
         timestamp: now,
-        comment: comment?.trim() || undefined,
+        comment: combinedComment || undefined,
       },
     ],
     lastActionAt: now,
@@ -301,6 +386,53 @@ export function approveClaimStep(claimId: string, actor: User, comment?: string)
   };
 
   db.saveClaim(updated);
+
+  if (decidedLogs.length > 0) {
+    db.appendAuditLog({
+      userId: actor.id,
+      userName: actor.fullName,
+      action: 'LINE_AMOUNT_DECIDED',
+      entityType: 'CLAIM',
+      entityId: claim.id,
+      before: {
+        approvedTotal: claim.approvedTotal ?? computeApprovedTotal(claim.lines),
+        lines: decidedLogs.map(({ line, beforeApproved }) => ({
+          lineId: line.id,
+          merchant: line.merchant,
+          claimedAmount: line.amount,
+          approvedAmount: beforeApproved,
+        })),
+      },
+      after: {
+        approvedTotal,
+        lines: decidedLogs.map(({ line, decision }) => ({
+          lineId: line.id,
+          merchant: line.merchant,
+          option: decision.option,
+          approvedAmount: decision.approvedAmount,
+          reason: decision.reason,
+        })),
+      },
+      comment: decisionSummary,
+    });
+
+    const employee = db.getUserById(claim.employeeId);
+    if (employee) {
+      for (const { line, decision } of decidedLogs) {
+        if (decision.approvedAmount < line.amount) {
+          db.addNotification({
+            userId: employee.id,
+            title: `Over-limit line adjusted on ${claim.claimNo}`,
+            message: `Your claim ${claim.claimNo} line '${line.merchant}' was approved at ${formatRM(decision.approvedAmount)} of ${formatRM(line.amount)} by ${actor.fullName}${decision.reason ? `: ${decision.reason}` : ''}`,
+            emailPreviewNote: `Email would be sent to ${employee.email}`,
+            entityType: 'CLAIM',
+            entityId: claim.id,
+          });
+        }
+      }
+    }
+  }
+
   db.appendAuditLog({
     userId: actor.id,
     userName: actor.fullName,
@@ -311,8 +443,8 @@ export function approveClaimStep(claimId: string, actor: User, comment?: string)
     entityType: 'CLAIM',
     entityId: claim.id,
     before: { status: claim.status },
-    after: { status: nextStatus },
-    comment: comment?.trim() || `Approved by ${actor.fullName} (${activeStep.role}).`,
+    after: { status: nextStatus, approvedTotal },
+    comment: combinedComment || `Approved by ${actor.fullName} (${activeStep.role}).`,
   });
 
   if (nextStatus === 'APPROVED') {
@@ -321,14 +453,14 @@ export function approveClaimStep(claimId: string, actor: User, comment?: string)
       db.addNotification({
         userId: employee.id,
         title: `Claim ${claim.claimNo} approved`,
-        message: `Your claim (${formatRM(claim.totalAmount)}) received final approval from ${actor.fullName} and is queued for payment.`,
+        message: `Your claim (claimed ${formatRM(updated.totalAmount)}, approved ${formatRM(updated.approvedTotal)}) received final approval from ${actor.fullName} and is queued for payment.`,
         emailPreviewNote: `Email would be sent to ${employee.email}`,
         entityType: 'CLAIM',
         entityId: claim.id,
       });
     }
   } else {
-    notifyApproversForCurrentStep(updated, actor.fullName);
+    notifyApproversForCurrentStep(updated, actor.fullName, decisionSummary || undefined);
   }
 
   return updated;
@@ -625,7 +757,9 @@ export function recordPaymentAndIssuePV(params: {
   const pvNo = generateNextPVNumber(company.pvPrefix, year, company.id, db.getPaymentVouchers());
 
   const totalAmount = Number(
-    selected.reduce((sum, c) => sum + c.totalAmount, 0).toFixed(2),
+    selected
+      .reduce((sum, c) => sum + (c.approvedTotal ?? computeApprovedTotal(c.lines)), 0)
+      .toFixed(2),
   );
   const totalSst = Number(selected.reduce((sum, c) => sum + c.totalSst, 0).toFixed(2));
   const now = new Date().toISOString();
