@@ -67,7 +67,12 @@ export function ClaimEditorView({
   onCancel,
 }: ClaimEditorViewProps) {
   const activeCategories = snapshot.categories.filter((c) => c.active);
-  const defaultCatId = activeCategories[0]?.id || 'cat-meals';
+  const nonMileageCategories = activeCategories.filter((c) => !c.isMileage);
+  const mealsCategory = nonMileageCategories.find(
+    (c) => c.id === 'cat-meals' || c.name.trim().toLowerCase() === 'meals & refreshments',
+  );
+  const defaultCatId =
+    mealsCategory?.id || nonMileageCategories[0]?.id || activeCategories[0]?.id || 'cat-meals';
 
   const [title, setTitle] = useState(
     existingClaim?.title || `${currentMonthISO()} Staff Expense Claim`,
@@ -549,12 +554,15 @@ export function ClaimEditorView({
               </div>
 
               <div className="p-5 space-y-5">
-                {/* Receipt Upload / Take Photo Controls (hidden for Mileage) */}
-                {!isMileage && (
+                {/* Receipt Upload / Take Photo Controls (or Mileage note) */}
+                {!isMileage ? (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-teal-800 bg-teal-900 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-950">
-                        <Camera className="h-4 w-4" />
+                    <p className="text-xs text-slate-600">
+                      Snap or upload your receipt — we&apos;ll fill in the details for you.
+                    </p>
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                      <label className="w-full sm:w-auto min-h-[44px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-teal-800 bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950">
+                        <Camera className="h-4 w-4 shrink-0" />
                         <span>Take photo</span>
                         <input
                           type="file"
@@ -568,8 +576,8 @@ export function ClaimEditorView({
                         />
                       </label>
 
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50">
-                        <Upload className="h-4 w-4" />
+                      <label className="w-full sm:w-auto min-h-[44px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                        <Upload className="h-4 w-4 shrink-0" />
                         <span>Upload file (JPG / PNG / PDF)</span>
                         <input
                           type="file"
@@ -582,7 +590,7 @@ export function ClaimEditorView({
                         />
                       </label>
 
-                      <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 ml-auto cursor-pointer">
+                      <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 sm:ml-auto cursor-pointer min-h-[44px] sm:min-h-0">
                         <input
                           type="checkbox"
                           checked={line.noReceipt}
@@ -678,6 +686,10 @@ export function ClaimEditorView({
                       </div>
                     )}
                   </div>
+                ) : (
+                  <p className="text-xs text-slate-600">
+                    Mileage claims don&apos;t need a receipt — enter the distance below.
+                  </p>
                 )}
 
                 {/* Core Expense Fields */}
