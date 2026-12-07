@@ -358,15 +358,19 @@ export function ClaimEditorView({
       }
     }
 
-    const saved = saveOrSubmitClaim({
-      existingClaimId: existingClaim?.id,
-      employee: currentUser,
-      title,
-      claimMonth,
-      lines: evaluatedLines,
-      submit,
-    });
-    onSaved(saved);
+    try {
+      const saved = saveOrSubmitClaim({
+        existingClaimId: existingClaim?.id,
+        employee: currentUser,
+        title,
+        claimMonth,
+        lines: evaluatedLines,
+        submit,
+      });
+      onSaved(saved);
+    } catch (err: unknown) {
+      setFormError((err as Error)?.message || 'Unable to save or submit claim.');
+    }
   };
 
   const lowConfidence = (conf: AIConfidence | null | undefined, key: keyof AIConfidence) => {

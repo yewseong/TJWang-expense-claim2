@@ -109,12 +109,21 @@ export function canActOnClaim(user: User | null, claim: Claim): boolean {
       if (step.assignedUserId) return step.assignedUserId === user.id;
       return user.companyId === claim.companyId;
 
-    case 'CFO_OFFICE':
-      return hasRole(user, 'CFO_OFFICE');
+    case 'CFO_OFFICE': {
+      if (!hasRole(user, 'CFO_OFFICE')) return false;
+      const finalStep = claim.routeSnapshot.find((s) => s.role === 'GROUP_CFO');
+      if (finalStep?.assignedUserId === user.id) return false;
+      return true;
+    }
 
-    case 'GROUP_CFO':
+    case 'GROUP_CFO': {
+      const actedInFinanceCheck = claim.routeSnapshot.some(
+        (s) => s.role === 'CFO_OFFICE' && s.actedByUserId === user.id,
+      );
+      if (actedInFinanceCheck) return false;
       if (step.assignedUserId) return step.assignedUserId === user.id;
       return hasRole(user, 'GROUP_CFO');
+    }
 
     default:
       return false;

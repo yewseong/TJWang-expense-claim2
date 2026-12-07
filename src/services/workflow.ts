@@ -9,7 +9,13 @@ import * as db from './db';
 import { ringgitToWords } from '../domain/amountInWords';
 import { evaluateLineFlags, recomputeClaimTotals } from '../domain/checks';
 import { formatRM, todayISO } from '../domain/formatters';
-import { canActOnClaim, canWithdrawClaim } from '../domain/permissions';
+import {
+  canActOnClaim,
+  canEditClaim,
+  canEditGLCoding,
+  canRecordPayment,
+  canWithdrawClaim,
+} from '../domain/permissions';
 import { generateNextClaimNumber, generateNextPVNumber } from '../domain/pvNumbering';
 import {
   advanceRouteOnApprove,
@@ -29,8 +35,12 @@ function notifyApproversForCurrentStep(claim: Claim, actorName: string): void {
     const target = users.find((u) => u.id === step.assignedUserId);
     if (target && target.id !== claim.employeeId) recipients = [target];
   } else if (step.role === 'CFO_OFFICE') {
+    const finalStep = claim.routeSnapshot.find((s) => s.role === 'GROUP_CFO');
     recipients = users.filter(
-      (u) => u.roles.includes('CFO_OFFICE') && u.id !== claim.employeeId,
+      (u) =>
+        u.roles.includes('CFO_OFFICE') &&
+        u.id !== claim.employeeId &&
+        u.id !== finalStep?.assignedUserId,
     );
   } else if (step.role === 'GROUP_CFO') {
     recipients = users.filter(
@@ -85,6 +95,12 @@ export function saveOrSubmitClaim(params: {
   const now = new Date().toISOString();
   const allClaims = db.getClaims();
   const existing = existingClaimId ? allClaims.find((c) => c.id === existingClaimId) : undefined;
+  if (existingClaimId && !existing) {
+    throw new Error('Claim not found.');
+  }
+  if (existing && !canEditClaim(employee, existing)) {
+    throw new Error('Only the claim owner can edit a Draft or Returned claim.');
+  }
   const claimId = existing ? existing.id : db.uid('clm');
   const year = Number(claimMonth.slice(0, 4)) || new Date().getFullYear();
   const claimNo = existing ? existing.claimNo : generateNextClaimNumber(year, allClaims);
@@ -508,12 +524,28 @@ export function updateClaimLineGL(
 ): Claim {
   const claim = db.getClaimById(claimId);
   if (!claim) throw new Error('Claim not found.');
+  if (!canEditGLCoding(actor, claim)) {
+    throw new Error(
+      'You are not authorized to edit GL coding on this claim at its current stage.',
+    );
+  }
   const gls = db.getGLAccounts();
   const targetLine = claim.lines.find((l) => l.id === lineId);
   if (!targetLine) throw new Error('Line not found.');
 
   const oldGl = gls.find((g) => g.id === targetLine.glAccountId);
   const newGl = gls.find((g) => g.id === newGlAccountId);
+  if (!newGl) {
+    throw new Error('Selected GL account does not exist.');
+  }
+  if (!newGl.active) {
+    throw new Error(`GL account ${newGl.code} (${newGl.name}) is inactive.`);
+  }
+  if (newGl.companyId !== claim.companyId) {
+    throw new Error(
+      `GL account ${newGl.code} belongs to a different company than ${claim.claimNo}.`,
+    );
+  }
 
   const now = new Date().toISOString();
   const updated: Claim = {
@@ -557,6 +589,9 @@ export function recordPaymentAndIssuePV(params: {
   replacesPvId?: string;
 }): PaymentVoucher {
   const { claimIds, paidDate, paymentMethod, paymentReference, payingBankAccount, actor, replacesPvId } = params;
+  if (!canRecordPayment(actor)) {
+    throw new Error('Only CFO Office staff can record payments and issue Payment Vouchers.');
+  }
   const allClaims = db.getClaims();
   const selected = allClaims.filter((c) => claimIds.includes(c.id));
   if (selected.length === 0) throw new Error('Select at least one approved claim.');
@@ -567,6 +602,19 @@ export function recordPaymentAndIssuePV(params: {
 
   if (selected.some((c) => c.employeeId !== employeeId || c.companyId !== companyId)) {
     throw new Error('All claims on one Payment Voucher must belong to the same employee and company.');
+  }
+
+  if (employeeId === actor.id) {
+    throw new Error('You cannot record payment for your own claim.');
+  }
+
+  if (!replacesPvId) {
+    const nonApproved = selected.find((c) => c.status !== 'APPROVED');
+    if (nonApproved) {
+      throw new Error(
+        `Only APPROVED claims can be paid. ${nonApproved.claimNo} is ${nonApproved.status}.`,
+      );
+    }
   }
 
   const company = db.getCompanies().find((c) => c.id === companyId);
@@ -731,6 +779,9 @@ export function cancelPVAndOptionallyReplace(params: {
   actor: User;
 }): { cancelledPv: PaymentVoucher; replacementPv?: PaymentVoucher } {
   const { pvId, reason, issueReplacement, actor } = params;
+  if (!canRecordPayment(actor)) {
+    throw new Error('Only CFO Office staff can cancel or replace Payment Vouchers.');
+  }
   const pvs = db.getPaymentVouchers();
   const existing = pvs.find((p) => p.id === pvId);
   if (!existing) throw new Error('Payment Voucher not found.');

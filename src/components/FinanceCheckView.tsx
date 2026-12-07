@@ -25,6 +25,7 @@ import {
   returnClaimStep,
   updateClaimLineGL,
 } from '../services/workflow';
+import { canActOnClaim } from '../domain/permissions';
 import {
   formatDateDMY,
   formatDateTimeDMY,
@@ -73,6 +74,7 @@ export function FinanceCheckView({
   // Cancel PV modal state
   const [cancelPvTarget, setCancelPvTarget] = useState<PaymentVoucher | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
   const [issueReplacement, setIssueReplacement] = useState(true);
   const [repRef, setRepRef] = useState('');
   const [repMethod, setRepMethod] = useState<PaymentMethod>('IBG_DUITNOW');
@@ -85,9 +87,9 @@ export function FinanceCheckView({
   const financeCheckQueue = useMemo(
     () =>
       snapshot.claims.filter(
-        (c) => c.status === 'FINANCE_CHECK' && c.employeeId !== currentUser.id,
+        (c) => c.status === 'FINANCE_CHECK' && canActOnClaim(currentUser, c),
       ),
-    [snapshot.claims, currentUser.id],
+    [snapshot.claims, currentUser],
   );
 
   // Approved claims grouped by employee + company
@@ -182,24 +184,29 @@ export function FinanceCheckView({
 
   const handleConfirmCancelPV = () => {
     if (!cancelPvTarget || !cancelReason.trim()) return;
-    const res = cancelPVAndOptionallyReplace({
-      pvId: cancelPvTarget.id,
-      reason: cancelReason.trim(),
-      issueReplacement,
-      paymentMethod: repMethod,
-      paymentReference: repRef.trim() || `${cancelPvTarget.paymentReference}-REV`,
-      actor: currentUser,
-    });
-    setCancelPvTarget(null);
-    setCancelReason('');
-    setRepRef('');
-    onDataChanged();
-    if (res.replacementPv) {
-      setNotice(
-        `Cancelled ${res.cancelledPv.pvNo} and issued replacement ${res.replacementPv.pvNo}.`,
-      );
-    } else {
-      setNotice(`Cancelled ${res.cancelledPv.pvNo}. Linked claims returned to Approved queue.`);
+    setCancelError('');
+    try {
+      const res = cancelPVAndOptionallyReplace({
+        pvId: cancelPvTarget.id,
+        reason: cancelReason.trim(),
+        issueReplacement,
+        paymentMethod: repMethod,
+        paymentReference: repRef.trim() || `${cancelPvTarget.paymentReference}-REV`,
+        actor: currentUser,
+      });
+      setCancelPvTarget(null);
+      setCancelReason('');
+      setRepRef('');
+      onDataChanged();
+      if (res.replacementPv) {
+        setNotice(
+          `Cancelled ${res.cancelledPv.pvNo} and issued replacement ${res.replacementPv.pvNo}.`,
+        );
+      } else {
+        setNotice(`Cancelled ${res.cancelledPv.pvNo}. Linked claims returned to Approved queue.`);
+      }
+    } catch (err: unknown) {
+      setCancelError((err as Error)?.message || 'Unable to cancel Payment Voucher.');
     }
   };
 
@@ -474,16 +481,22 @@ export function FinanceCheckView({
                             <select
                               value={line.glAccountId}
                               onChange={(e) => {
-                                updateClaimLineGL(
-                                  claim.id,
-                                  line.id,
-                                  e.target.value,
-                                  currentUser,
-                                );
-                                onDataChanged();
-                                setNotice(
-                                  `Updated GL account on ${claim.claimNo} (logged to audit trail).`,
-                                );
+                                try {
+                                  updateClaimLineGL(
+                                    claim.id,
+                                    line.id,
+                                    e.target.value,
+                                    currentUser,
+                                  );
+                                  onDataChanged();
+                                  setNotice(
+                                    `Updated GL account on ${claim.claimNo} (logged to audit trail).`,
+                                  );
+                                } catch (err: unknown) {
+                                  setNotice(
+                                    (err as Error)?.message || 'Unable to update GL account.',
+                                  );
+                                }
                               }}
                               className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono"
                             >
@@ -683,6 +696,7 @@ export function FinanceCheckView({
                           onClick={() => {
                             setCancelPvTarget(pv);
                             setCancelReason('');
+                            setCancelError('');
                             setIssueReplacement(true);
                             setRepMethod(pv.paymentMethod);
                             setRepRef(`${pv.paymentReference}-R`);
@@ -907,10 +921,15 @@ export function FinanceCheckView({
         reasonLabel="Finance check note (optional)"
         onConfirm={(comment) => {
           if (approveTarget) {
-            approveClaimStep(approveTarget.id, currentUser, comment);
-            setApproveTarget(null);
-            onDataChanged();
-            setNotice(`Moved ${approveTarget.claimNo} to Group CFO approval queue.`);
+            try {
+              approveClaimStep(approveTarget.id, currentUser, comment);
+              setNotice(`Moved ${approveTarget.claimNo} to Group CFO approval queue.`);
+              onDataChanged();
+            } catch (err: unknown) {
+              setNotice((err as Error)?.message || 'Unable to approve Finance Check.');
+            } finally {
+              setApproveTarget(null);
+            }
           }
         }}
         onClose={() => setApproveTarget(null)}
@@ -926,10 +945,15 @@ export function FinanceCheckView({
         reasonLabel="Correction required"
         onConfirm={(comment) => {
           if (returnTarget) {
-            returnClaimStep(returnTarget.id, currentUser, comment);
-            setReturnTarget(null);
-            onDataChanged();
-            setNotice(`Returned ${returnTarget.claimNo} to employee.`);
+            try {
+              returnClaimStep(returnTarget.id, currentUser, comment);
+              setNotice(`Returned ${returnTarget.claimNo} to employee.`);
+              onDataChanged();
+            } catch (err: unknown) {
+              setNotice((err as Error)?.message || 'Unable to return claim.');
+            } finally {
+              setReturnTarget(null);
+            }
           }
         }}
         onClose={() => setReturnTarget(null)}
@@ -1112,6 +1136,12 @@ export function FinanceCheckView({
                       className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
                     />
                   </div>
+                </div>
+              )}
+
+              {cancelError && (
+                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {cancelError}
                 </div>
               )}
             </div>

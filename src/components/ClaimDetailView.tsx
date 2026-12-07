@@ -100,8 +100,13 @@ export function ClaimDetailView({
   };
 
   const handleGLChange = (lineId: string, newGlId: string) => {
-    updateClaimLineGL(claim.id, lineId, newGlId, currentUser);
-    onDataChanged();
+    try {
+      updateClaimLineGL(claim.id, lineId, newGlId, currentUser);
+      setActionMsg('');
+      onDataChanged();
+    } catch (err: unknown) {
+      setActionMsg((err as Error)?.message || 'Unable to update GL account.');
+    }
   };
 
   const getCategoryName = (id: string) =>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   RotateCcw,
   Upload,
@@ -525,6 +526,31 @@ export function AdminView({
                       </option>
                     ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  This person cannot also do the finance check on the Group CFO&apos;s claims.
+                </p>
+                {(() => {
+                  const activeCfoOfficeUsers = snapshot.users.filter(
+                    (u) => u.status === 'ACTIVE' && u.roles.includes('CFO_OFFICE'),
+                  );
+                  const chosenAlt = snapshot.users.find(
+                    (u) => u.id === settingsDraft.alternateFinalApproverId,
+                  );
+                  const isSoleCfoOffice = Boolean(
+                    chosenAlt &&
+                      chosenAlt.roles.includes('CFO_OFFICE') &&
+                      activeCfoOfficeUsers.filter((u) => u.id !== chosenAlt.id).length === 0,
+                  );
+                  if (!isSoleCfoOffice) return null;
+                  return (
+                    <div className="mt-1.5 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700" />
+                      <span>
+                        {chosenAlt?.fullName} holds the CFO Office role and is currently the only active CFO Office user. Group CFO claims cannot complete unless another CFO Office user is added or a different alternate final approver is selected.
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>

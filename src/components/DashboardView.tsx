@@ -45,7 +45,7 @@ export function DashboardView({
       (c.status === 'PENDING_HOD' || c.status === 'PENDING_COMPANY_HEAD'),
   );
   const financeCheckWaiting = hasRole(currentUser, 'CFO_OFFICE')
-    ? snapshot.claims.filter((c) => c.status === 'FINANCE_CHECK' && c.employeeId !== currentUser.id)
+    ? snapshot.claims.filter((c) => c.status === 'FINANCE_CHECK' && canActOnClaim(currentUser, c))
     : [];
   const approvedUnpaid = hasRole(currentUser, 'CFO_OFFICE')
     ? snapshot.claims.filter((c) => c.status === 'APPROVED')

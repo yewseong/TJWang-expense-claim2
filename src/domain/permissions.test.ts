@@ -1,0 +1,337 @@
+import { describe, expect, it } from 'vitest';
+import type { ApprovalStepSnapshot, Claim, ClaimStatus, Role, User } from '../types';
+import { canActOnClaim, canWithdrawClaim, filterVisibleClaims } from './permissions';
+
+function makeUser(overrides: Partial<User> & { id: string; roles: Role[] }): User {
+  return {
+    email: `${overrides.id}@wanggroup.my`,
+    password: 'demo',
+    fullName: overrides.fullName ?? overrides.id.toUpperCase(),
+    icOrStaffNo: `WG-${overrides.id}`,
+    mobile: '012-0000000',
+    companyId: overrides.companyId ?? 'comp-iwc',
+    departmentId: overrides.departmentId ?? 'dept-audit',
+    status: overrides.status ?? 'ACTIVE',
+    emailVerified: true,
+    bankName: 'Maybank',
+    bankAccountHolder: overrides.fullName ?? overrides.id.toUpperCase(),
+    bankAccountNo: '1234567890',
+    bankDetailsStatus: 'VERIFIED',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeStandardRoute(activeStatus: ClaimStatus, overrides?: Partial<ApprovalStepSnapshot>[]): ApprovalStepSnapshot[] {
+  const base: ApprovalStepSnapshot[] = [
+    {
+      stepIndex: 0,
+      role: 'HOD',
+      statusWhenActive: 'PENDING_HOD',
+      assignedUserId: 'user-hod-iwc-audit',
+      assignedLabel: 'HOD Audit',
+      state: 'PENDING',
+    },
+    {
+      stepIndex: 1,
+      role: 'COMPANY_HEAD',
+      statusWhenActive: 'PENDING_COMPANY_HEAD',
+      assignedUserId: 'user-head-iwc',
+      assignedLabel: 'Head IWC',
+      state: 'PENDING',
+    },
+    {
+      stepIndex: 2,
+      role: 'CFO_OFFICE',
+      statusWhenActive: 'FINANCE_CHECK',
+      assignedUserId: null,
+      assignedLabel: 'CFO Office',
+      state: 'PENDING',
+    },
+    {
+      stepIndex: 3,
+      role: 'GROUP_CFO',
+      statusWhenActive: 'PENDING_CFO',
+      assignedUserId: 'user-cfo',
+      assignedLabel: 'Group CFO',
+      state: 'PENDING',
+    },
+  ];
+
+  const order: ClaimStatus[] = ['PENDING_HOD', 'PENDING_COMPANY_HEAD', 'FINANCE_CHECK', 'PENDING_CFO'];
+  const activeIdx = order.indexOf(activeStatus);
+
+  return base.map((step, i) => ({
+    ...step,
+    state: activeIdx > i ? 'APPROVED' : 'PENDING',
+    ...(overrides?.[i] ?? {}),
+  }));
+}
+
+function makeClaim(overrides: Partial<Claim> & { id: string }): Claim {
+  const status = overrides.status ?? 'PENDING_HOD';
+  return {
+    claimNo: `CLM-2026-${overrides.id}`,
+    employeeId: overrides.employeeId ?? 'user-emp-iwc-audit',
+    companyId: overrides.companyId ?? 'comp-iwc',
+    departmentId: overrides.departmentId ?? 'dept-audit',
+    title: 'Test Claim',
+    claimMonth: '2026-11',
+    status,
+    lines: [],
+    totalAmount: 2500,
+    totalSst: 0,
+    routeSnapshot: overrides.routeSnapshot ?? makeStandardRoute(status),
+    thresholdSnapshot: 2000,
+    approvalHistory: [],
+    lastActionAt: '2026-11-01T00:00:00.000Z',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('permissions', () => {
+  const empIwcAudit = makeUser({
+    id: 'user-emp-iwc-audit',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-audit',
+    roles: ['EMPLOYEE'],
+  });
+  const empIwcTax = makeUser({
+    id: 'user-emp-iwc-tax',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-tax',
+    roles: ['EMPLOYEE'],
+  });
+  const hodIwcAudit = makeUser({
+    id: 'user-hod-iwc-audit',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-audit',
+    roles: ['EMPLOYEE', 'HOD'],
+  });
+  const headIwc = makeUser({
+    id: 'user-head-iwc',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-exec',
+    roles: ['EMPLOYEE', 'COMPANY_HEAD'],
+  });
+  const cfoOffice = makeUser({
+    id: 'user-fin',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-exec',
+    roles: ['EMPLOYEE', 'CFO_OFFICE'],
+  });
+  const groupCfo = makeUser({
+    id: 'user-cfo',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-exec',
+    roles: ['EMPLOYEE', 'GROUP_CFO'],
+  });
+  const adminOnly = makeUser({
+    id: 'user-admin',
+    companyId: 'comp-iwc',
+    departmentId: 'dept-exec',
+    roles: ['ADMIN'],
+  });
+
+  it('forbids any user from acting on their own claim at every step', () => {
+    const selfHodClaim = makeClaim({
+      id: 'self-hod',
+      employeeId: hodIwcAudit.id,
+      status: 'PENDING_HOD',
+    });
+    const selfHeadClaim = makeClaim({
+      id: 'self-head',
+      employeeId: headIwc.id,
+      status: 'PENDING_COMPANY_HEAD',
+    });
+    const selfFinClaim = makeClaim({
+      id: 'self-fin',
+      employeeId: cfoOffice.id,
+      status: 'FINANCE_CHECK',
+    });
+    const selfCfoClaim = makeClaim({
+      id: 'self-cfo',
+      employeeId: groupCfo.id,
+      status: 'PENDING_CFO',
+    });
+
+    expect(canActOnClaim(hodIwcAudit, selfHodClaim)).toBe(false);
+    expect(canActOnClaim(headIwc, selfHeadClaim)).toBe(false);
+    expect(canActOnClaim(cfoOffice, selfFinClaim)).toBe(false);
+    expect(canActOnClaim(groupCfo, selfCfoClaim)).toBe(false);
+  });
+
+  it('ensures an ADMIN-only user can never act on any claim at any step', () => {
+    const statuses: ClaimStatus[] = [
+      'PENDING_HOD',
+      'PENDING_COMPANY_HEAD',
+      'FINANCE_CHECK',
+      'PENDING_CFO',
+    ];
+    for (const status of statuses) {
+      const claim = makeClaim({ id: `c-${status}`, status });
+      expect(canActOnClaim(adminOnly, claim)).toBe(false);
+    }
+  });
+
+  it('filters visible claims strictly by role and company/department scope', () => {
+    const claimIwcAudit = makeClaim({
+      id: '1',
+      employeeId: empIwcAudit.id,
+      companyId: 'comp-iwc',
+      departmentId: 'dept-audit',
+    });
+    const claimIwcTax = makeClaim({
+      id: '2',
+      employeeId: empIwcTax.id,
+      companyId: 'comp-iwc',
+      departmentId: 'dept-tax',
+      routeSnapshot: makeStandardRoute('PENDING_HOD', [
+        {
+          assignedUserId: 'user-hod-iwc-tax',
+          assignedLabel: 'HOD Tax',
+        },
+      ]),
+    });
+    const claimWasAudit = makeClaim({
+      id: '3',
+      employeeId: 'user-emp-was',
+      companyId: 'comp-was',
+      departmentId: 'dept-was-audit',
+      routeSnapshot: [
+        {
+          stepIndex: 0,
+          role: 'HOD',
+          statusWhenActive: 'PENDING_HOD',
+          assignedUserId: 'user-hod-was-audit',
+          assignedLabel: 'HOD WAS Audit',
+          state: 'PENDING',
+        },
+        {
+          stepIndex: 1,
+          role: 'COMPANY_HEAD',
+          statusWhenActive: 'PENDING_COMPANY_HEAD',
+          assignedUserId: 'user-head-was',
+          assignedLabel: 'Head WAS',
+          state: 'PENDING',
+        },
+        {
+          stepIndex: 2,
+          role: 'CFO_OFFICE',
+          statusWhenActive: 'FINANCE_CHECK',
+          assignedUserId: null,
+          assignedLabel: 'CFO Office',
+          state: 'PENDING',
+        },
+        {
+          stepIndex: 3,
+          role: 'GROUP_CFO',
+          statusWhenActive: 'PENDING_CFO',
+          assignedUserId: 'user-cfo',
+          assignedLabel: 'Group CFO',
+          state: 'PENDING',
+        },
+      ],
+    });
+
+    const allClaims = [claimIwcAudit, claimIwcTax, claimWasAudit];
+
+    // COMPANY_HEAD sees every claim of their company and none from other companies
+    expect(filterVisibleClaims(headIwc, allClaims).map((c) => c.id)).toEqual(['1', '2']);
+
+    // HOD sees only their own department's claims within their company
+    expect(filterVisibleClaims(hodIwcAudit, allClaims).map((c) => c.id)).toEqual(['1']);
+
+    // EMPLOYEE sees only their own claims
+    expect(filterVisibleClaims(empIwcAudit, allClaims).map((c) => c.id)).toEqual(['1']);
+
+    // CFO_OFFICE and GROUP_CFO see all companies
+    expect(filterVisibleClaims(cfoOffice, allClaims).map((c) => c.id)).toEqual(['1', '2', '3']);
+    expect(filterVisibleClaims(groupCfo, allClaims).map((c) => c.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('prevents withdrawing a claim once any step is APPROVED', () => {
+    const beforeAnyApproval = makeClaim({
+      id: 'withdraw-ok',
+      employeeId: empIwcAudit.id,
+      status: 'PENDING_HOD',
+      routeSnapshot: makeStandardRoute('PENDING_HOD'),
+    });
+    expect(canWithdrawClaim(empIwcAudit, beforeAnyApproval)).toBe(true);
+
+    const afterFirstApproval = makeClaim({
+      id: 'withdraw-blocked',
+      employeeId: empIwcAudit.id,
+      status: 'PENDING_COMPANY_HEAD',
+      routeSnapshot: makeStandardRoute('PENDING_COMPANY_HEAD'),
+    });
+    expect(canWithdrawClaim(empIwcAudit, afterFirstApproval)).toBe(false);
+  });
+
+  it('enforces separation of duties between CFO_OFFICE finance check and GROUP_CFO final approval', () => {
+    const cfoOffice2 = makeUser({
+      id: 'user-fin-2',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-exec',
+      roles: ['EMPLOYEE', 'CFO_OFFICE'],
+    });
+    const dualCfo = makeUser({
+      id: 'user-dual-cfo',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-exec',
+      roles: ['EMPLOYEE', 'CFO_OFFICE', 'GROUP_CFO'],
+    });
+
+    // Case 1: Group CFO claim at FINANCE_CHECK where cfoOffice (user-fin) is assigned as alternate final approver.
+    // user-fin must NOT be allowed to perform CFO_OFFICE finance check, while cfoOffice2 CAN.
+    const cfoClaimAtFinance = makeClaim({
+      id: 'sod-fin',
+      employeeId: groupCfo.id,
+      status: 'FINANCE_CHECK',
+      routeSnapshot: makeStandardRoute('FINANCE_CHECK', [
+        { state: 'APPROVED', actedByUserId: hodIwcAudit.id },
+        { state: 'APPROVED', actedByUserId: headIwc.id },
+        { state: 'PENDING' },
+        { state: 'PENDING', assignedUserId: cfoOffice.id, assignedLabel: 'Alternate Final Approver' },
+      ]),
+    });
+
+    expect(canActOnClaim(cfoOffice, cfoClaimAtFinance)).toBe(false);
+    expect(canActOnClaim(cfoOffice2, cfoClaimAtFinance)).toBe(true);
+
+    // Case 2: Claim at PENDING_CFO where a user already approved the CFO_OFFICE step.
+    // That user must NOT be allowed to act on the GROUP_CFO step, even if assigned or holding GROUP_CFO.
+    const claimAtFinalWhereDualApprovedFinance = makeClaim({
+      id: 'sod-cfo-1',
+      employeeId: empIwcAudit.id,
+      status: 'PENDING_CFO',
+      routeSnapshot: makeStandardRoute('PENDING_CFO', [
+        { state: 'APPROVED', actedByUserId: hodIwcAudit.id },
+        { state: 'APPROVED', actedByUserId: headIwc.id },
+        { state: 'APPROVED', actedByUserId: dualCfo.id },
+        { state: 'PENDING', assignedUserId: dualCfo.id },
+      ]),
+    });
+
+    expect(canActOnClaim(dualCfo, claimAtFinalWhereDualApprovedFinance)).toBe(false);
+
+    // Case 3: Group CFO claim where cfoOffice2 approved CFO_OFFICE and cfoOffice is assigned final approver.
+    // cfoOffice CAN approve the final step; cfoOffice2 CANNOT.
+    const cfoClaimAtFinal = makeClaim({
+      id: 'sod-cfo-2',
+      employeeId: groupCfo.id,
+      status: 'PENDING_CFO',
+      routeSnapshot: makeStandardRoute('PENDING_CFO', [
+        { state: 'APPROVED', actedByUserId: hodIwcAudit.id },
+        { state: 'APPROVED', actedByUserId: headIwc.id },
+        { state: 'APPROVED', actedByUserId: cfoOffice2.id },
+        { state: 'PENDING', assignedUserId: cfoOffice.id, assignedLabel: 'Alternate Final Approver' },
+      ]),
+    });
+
+    expect(canActOnClaim(cfoOffice, cfoClaimAtFinal)).toBe(true);
+    expect(canActOnClaim(cfoOffice2, cfoClaimAtFinal)).toBe(false);
+  });
+});
