@@ -27,11 +27,14 @@ import {
   cancelPVAndOptionallyReplaceServer,
   getBootstrapForUser,
   HttpError,
+  previewPurgeDemoDataServer,
+  purgeDemoDataServer,
   recordPaymentAndIssuePVServer,
   registerStaffSignup,
   rejectClaimStepServer,
   returnClaimStepServer,
   saveOrSubmitClaimServer,
+  syncVerifiedUserAndBootstrap,
   updateClaimLineGLServer,
   updateOwnBankDetailsServer,
   verifyBankDetailsServer,
@@ -43,6 +46,7 @@ export interface ApiDependencies {
   storage: StorageService;
   authAdmin: AuthAdminService;
   getConfigError: () => string | null;
+  getBootstrapAdminEmail?: () => string;
 }
 
 interface AuthedRequest extends Request {
@@ -106,6 +110,7 @@ export function createProductionDependencies(): ApiDependencies {
     storage: new FirestoreStorageService(),
     authAdmin: new FirestoreAuthAdminService(),
     getConfigError: () => getFirebaseServerStatus().error,
+    getBootstrapAdminEmail: () => (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim(),
   };
 }
 
@@ -173,23 +178,17 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
       return;
     }
 
-    let user = await deps.repo.getUserById(decoded.uid);
+    const bootstrapEmail = deps.getBootstrapAdminEmail
+      ? deps.getBootstrapAdminEmail()
+      : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+
+    let user = await syncVerifiedUserAndBootstrap(deps.repo, decoded, bootstrapEmail);
     if (!user) {
       res.status(403).json({
         code: 'PROFILE_NOT_FOUND',
         error: 'Account profile not found. Please complete staff sign-up.',
       });
       return;
-    }
-
-    if (!user.emailVerified) {
-      user = await deps.repo.runTransaction(async (tx) => {
-        const current = await tx.getUser(decoded.uid);
-        if (!current) return user!;
-        const synced = { ...current, emailVerified: true };
-        tx.setUser(synced);
-        return synced;
-      });
     }
 
     if (user.status === 'PENDING_APPROVAL') {
@@ -212,7 +211,7 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
     next();
   });
 
-  // Unauthenticated public reference options needed on Staff Sign-up form
+  // Unauthenticated public reference options needed on Staff Sign-up & Login forms
   router.get(
     '/public/org-options',
     asyncHandler(async (_req, res) => {
@@ -221,10 +220,15 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
         await deps.repo.ensureReferenceDataSeeded();
         companies = await deps.repo.getAllCompanies();
       }
-      const [departments, settings] = await Promise.all([
+      const [departments, settings, users] = await Promise.all([
         deps.repo.getAllDepartments(),
         deps.repo.getSettings(),
+        deps.repo.getAllUsers(),
       ]);
+      const bootstrapEmail = deps.getBootstrapAdminEmail
+        ? deps.getBootstrapAdminEmail()
+        : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+      const hasAdmin = users.some((u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'));
       res.json({
         companies: companies.map((c) => ({
           id: c.id,
@@ -237,6 +241,8 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
           name: d.name,
         })),
         allowedEmailDomains: settings.allowedEmailDomains || [],
+        hasAdmin,
+        bootstrapEmailConfigured: Boolean(bootstrapEmail),
       });
     }),
   );
@@ -247,26 +253,29 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
     requireAuth,
     asyncHandler(async (req, res) => {
       const auth = req.authUser!;
-      let user = await deps.repo.getUserById(auth.uid);
-      if (user && auth.emailVerified && !user.emailVerified) {
-        user = await deps.repo.runTransaction(async (tx) => {
-          const cur = await tx.getUser(auth.uid);
-          if (!cur) return user;
-          const synced = { ...cur, emailVerified: true };
-          tx.setUser(synced);
-          return synced;
-        });
-      }
+      const bootstrapEmail = deps.getBootstrapAdminEmail
+        ? deps.getBootstrapAdminEmail()
+        : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+      const user = await syncVerifiedUserAndBootstrap(deps.repo, auth, bootstrapEmail);
       res.json({ auth, user });
     }),
   );
 
-  // Staff sign-up registration (creates PENDING_APPROVAL user document keyed by Firebase Auth UID)
+  // Staff sign-up registration (creates PENDING_APPROVAL user document keyed by Firebase Auth UID,
+  // or auto-activates the first admin matching BOOTSTRAP_ADMIN_EMAIL once email is verified)
   router.post(
     '/signup',
     requireAuth,
     asyncHandler(async (req, res) => {
-      const user = await registerStaffSignup(deps.repo, req.authUser!, req.body || {});
+      const bootstrapEmail = deps.getBootstrapAdminEmail
+        ? deps.getBootstrapAdminEmail()
+        : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+      const user = await registerStaffSignup(
+        deps.repo,
+        req.authUser!,
+        req.body || {},
+        bootstrapEmail,
+      );
       res.status(201).json({ user });
     }),
   );
@@ -758,6 +767,30 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
             : [],
       });
       res.json({ categories: result.categories });
+    }),
+  );
+
+  // One-off safe demo data purge (preview + confirmed execution)
+  router.get(
+    '/admin/purge-demo-data',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const preview = await previewPurgeDemoDataServer(deps.repo, deps.storage, req.actor!);
+      res.json(preview);
+    }),
+  );
+
+  router.post(
+    '/admin/purge-demo-data',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const result = await purgeDemoDataServer(
+        deps.repo,
+        deps.storage,
+        req.actor!,
+        String(req.body?.confirmation || ''),
+      );
+      res.json(result);
     }),
   );
 

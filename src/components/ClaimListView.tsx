@@ -258,8 +258,10 @@ export function ClaimListView({
               <div className="p-10 text-center space-y-3">
                 <p className="text-sm text-slate-500">
                   {mode === 'approvals_queue'
-                    ? 'You have no claims waiting for your approval right now.'
-                    : 'No claims match your current filter.'}
+                    ? 'Nothing waiting for your approval.'
+                    : visibleClaims.length === 0
+                      ? 'No claims yet — tap New Claim to start.'
+                      : 'No claims match your current filter.'}
                 </p>
                 {mode !== 'approvals_queue' && (
                   <button
@@ -268,7 +270,7 @@ export function ClaimListView({
                     className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
                   >
                     <FilePlus2 className="h-4 w-4" />
-                    Submit First Claim
+                    New Claim
                   </button>
                 )}
               </div>

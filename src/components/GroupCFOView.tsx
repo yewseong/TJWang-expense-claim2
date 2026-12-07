@@ -252,7 +252,7 @@ export function GroupCFOView({
             All caught up
           </div>
           <p className="mt-2 text-lg text-slate-700">
-            There are no staff claims waiting for your approval right now.
+            Nothing waiting for your approval.
           </p>
         </div>
       ) : (

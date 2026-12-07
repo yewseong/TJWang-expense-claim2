@@ -347,7 +347,7 @@ export function FinanceCheckView({
         <div className="space-y-5">
           {financeCheckQueue.length === 0 ? (
             <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              No claims currently waiting for Finance Check.
+              Nothing waiting for your approval — no claims are currently waiting for Finance Check.
             </div>
           ) : (
             financeCheckQueue.map((claim) => {
@@ -680,84 +680,90 @@ export function FinanceCheckView({
       {/* TAB 3: PV REGISTER */}
       {tab === 'pvs' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">PV No.</th>
-                  <th className="px-4 py-3">Company</th>
-                  <th className="px-4 py-3">Payee</th>
-                  <th className="px-4 py-3">Claim Ref(s)</th>
-                  <th className="px-4 py-3">Paid Date / Ref</th>
-                  <th className="px-4 py-3 text-right">Total (RM)</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {snapshot.paymentVouchers.map((pv) => (
-                  <tr key={pv.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
-                      {pv.pvNo}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                      {getCompany(pv.companyId)?.name}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                      {getUser(pv.employeeId)?.fullName}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                      {pv.claimNos.join(', ')}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                      <div className="font-mono tabular-nums">{formatDateDMY(pv.paidDate)}</div>
-                      <div className="text-[11px] text-slate-500">{pv.paymentReference}</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                      {formatRM(pv.totalAmount)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
-                          pv.status === 'ISSUED'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-red-200 bg-red-50 text-red-800'
-                        }`}
-                      >
-                        {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-right whitespace-nowrap space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenPV(pv.id)}
-                        className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100"
-                      >
-                        <FileCheck2 className="h-3.5 w-3.5" />
-                        View / PDF
-                      </button>
-                      {pv.status === 'ISSUED' && (
+          {snapshot.paymentVouchers.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              No Payment Vouchers have been issued yet. Record a payment for an approved claim to issue a voucher.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">PV No.</th>
+                    <th className="px-4 py-3">Company</th>
+                    <th className="px-4 py-3">Payee</th>
+                    <th className="px-4 py-3">Claim Ref(s)</th>
+                    <th className="px-4 py-3">Paid Date / Ref</th>
+                    <th className="px-4 py-3 text-right">Total (RM)</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {snapshot.paymentVouchers.map((pv) => (
+                    <tr key={pv.id} className="hover:bg-slate-50">
+                      <td className="px-5 py-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
+                        {pv.pvNo}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
+                        {getCompany(pv.companyId)?.name}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                        {getUser(pv.employeeId)?.fullName}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                        {pv.claimNos.join(', ')}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                        <div className="font-mono tabular-nums">{formatDateDMY(pv.paidDate)}</div>
+                        <div className="text-[11px] text-slate-500">{pv.paymentReference}</div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatRM(pv.totalAmount)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
+                            pv.status === 'ISSUED'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              : 'border-red-200 bg-red-50 text-red-800'
+                          }`}
+                        >
+                          {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap space-x-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setCancelPvTarget(pv);
-                            setCancelReason('');
-                            setCancelError('');
-                            setIssueReplacement(true);
-                            setRepMethod(pv.paymentMethod);
-                            setRepRef(`${pv.paymentReference}-R`);
-                          }}
-                          className="rounded border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          onClick={() => onOpenPV(pv.id)}
+                          className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100"
                         >
-                          Cancel PV
+                          <FileCheck2 className="h-3.5 w-3.5" />
+                          View / PDF
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {pv.status === 'ISSUED' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelPvTarget(pv);
+                              setCancelReason('');
+                              setCancelError('');
+                              setIssueReplacement(true);
+                              setRepMethod(pv.paymentMethod);
+                              setRepRef(`${pv.paymentReference}-R`);
+                            }}
+                            className="rounded border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            Cancel PV
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

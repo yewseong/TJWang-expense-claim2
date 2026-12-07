@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Loader2,
+  Trash2,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -63,9 +64,51 @@ export function AdminView({
   // Editing company state
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
 
+  // One-off demo purge state
+  const [purgePreview, setPurgePreview] = useState<{
+    counts: db.DemoPurgeCounts;
+    alreadyPurged: boolean;
+  } | null>(null);
+  const [purgeLoading, setPurgeLoading] = useState(false);
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [purgeError, setPurgeError] = useState('');
+
+  const alreadyPurged =
+    snapshot.auditLogs.some((l) => l.action === 'DEMO_DATA_PURGED') ||
+    Boolean(purgePreview?.alreadyPurged);
+
+  useEffect(() => {
+    if (tab !== 'settings' || alreadyPurged) return;
+    let active = true;
+    setPurgeLoading(true);
+    db.getDemoPurgePreview()
+      .then((res) => {
+        if (active) setPurgePreview(res);
+      })
+      .catch(() => {
+        // ignore transient preview load errors
+      })
+      .finally(() => {
+        if (active) setPurgeLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, alreadyPurged]);
+
   const pendingUsers = snapshot.users.filter((u) => u.status === 'PENDING_APPROVAL');
   const activeOrInactiveUsers = snapshot.users.filter(
     (u) => u.status !== 'PENDING_APPROVAL',
+  );
+  const activeUsers = snapshot.users.filter((u) => u.status === 'ACTIVE');
+
+  const hasGroupCfo = activeUsers.some((u) => u.roles.includes('GROUP_CFO'));
+  const deptsWithoutHod = snapshot.departments.filter((dept) => {
+    if (!dept.hodUserId) return true;
+    return !activeUsers.some((u) => u.id === dept.hodUserId);
+  });
+  const companiesWithoutHead = snapshot.companies.filter(
+    (comp) => !activeUsers.some((u) => u.companyId === comp.id && u.roles.includes('COMPANY_HEAD')),
   );
 
   const openUserEditor = (u: User) => {
@@ -181,6 +224,25 @@ export function AdminView({
     }
   };
 
+  const handlePurgeDemoData = async () => {
+    if (busy || purgeConfirmText.trim() !== 'DELETE DEMO DATA') return;
+    setPurgeError('');
+    setBusy(true);
+    try {
+      const res = await db.purgeDemoData(purgeConfirmText.trim());
+      setPurgePreview({ counts: res.deleted, alreadyPurged: true });
+      setPurgeConfirmText('');
+      await onDataChanged();
+      setNotice(
+        `Demo data purged (${res.deleted.users} users, ${res.deleted.claims} claims, ${res.deleted.paymentVouchers} PVs, ${res.deleted.receiptFiles} receipt files).`,
+      );
+    } catch (err: unknown) {
+      setPurgeError((err as Error)?.message || 'Unable to purge demo data.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const getCompanyName = (id: string) =>
     snapshot.companies.find((c) => c.id === id)?.name || '';
   const getDeptName = (id: string) =>
@@ -227,6 +289,17 @@ export function AdminView({
       {notice && (
         <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
           {notice}
+        </div>
+      )}
+
+      {!hasGroupCfo && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold">No Group CFO assigned:</span> No active user currently
+            holds the <span className="font-mono font-semibold">GROUP_CFO</span> role. Claims
+            cannot complete without a final approver.
+          </div>
         </div>
       )}
 
@@ -295,9 +368,38 @@ export function AdminView({
 
       {/* TAB 2: USERS */}
       {tab === 'users' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        <div className="space-y-4">
+          {(deptsWithoutHod.length > 0 || companiesWithoutHead.length > 0 || !hasGroupCfo) && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-950">
+              <div className="flex items-center gap-2 font-semibold text-sm text-amber-950">
+                <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+                Approval Role Assignments Incomplete
+              </div>
+              <ul className="list-disc pl-5 space-y-1">
+                {!hasGroupCfo && (
+                  <li>
+                    No user has the Group CFO role — claims cannot complete without a final approver.
+                  </li>
+                )}
+                {companiesWithoutHead.map((comp) => (
+                  <li key={comp.id}>
+                    {comp.name} has no Company Head — claims above threshold from this company will
+                    skip the Company Head step.
+                  </li>
+                ))}
+                {deptsWithoutHod.map((dept) => (
+                  <li key={dept.id}>
+                    {dept.name} ({getCompanyName(dept.companyId)}) has no HOD — claims from this
+                    department will skip the HOD step.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Staff</th>
@@ -347,6 +449,7 @@ export function AdminView({
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
@@ -434,6 +537,7 @@ export function AdminView({
                   }
                   className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
+                  <option value="">Not set — choose an approver</option>
                   {snapshot.users
                     .filter((u) => u.status === 'ACTIVE' && !u.roles.includes('GROUP_CFO'))
                     .map((u) => (
@@ -625,6 +729,78 @@ export function AdminView({
               Save Settings (Logged to Audit Trail)
             </button>
           </div>
+
+          {!alreadyPurged && (
+            <div className="rounded-lg border border-red-200 bg-red-50/60 p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <Trash2 className="h-5 w-5 text-red-700 shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="text-base font-semibold text-red-950">
+                    Clean Legacy Demo Data (One-Off Live Cutover)
+                  </h2>
+                  <p className="mt-1 text-xs text-red-900">
+                    Removes any leftover demo records (old <span className="font-mono">usr-</span>,{' '}
+                    <span className="font-mono">clm-</span>, <span className="font-mono">pv-</span>,{' '}
+                    <span className="font-mono">ntf-</span>, <span className="font-mono">aud-</span>{' '}
+                    seed IDs and their receipt files) without touching reference data or real signed-up users.
+                  </p>
+                </div>
+              </div>
+
+              {purgeLoading ? (
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Checking database for legacy demo records...
+                </div>
+              ) : purgePreview ? (
+                <div className="rounded-md border border-red-200 bg-white px-4 py-3 text-xs text-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div>
+                    Demo users: <span className="font-mono font-bold">{purgePreview.counts.users}</span>
+                  </div>
+                  <div>
+                    Demo claims: <span className="font-mono font-bold">{purgePreview.counts.claims}</span>
+                  </div>
+                  <div>
+                    Demo PVs: <span className="font-mono font-bold">{purgePreview.counts.paymentVouchers}</span>
+                  </div>
+                  <div>
+                    Notifications: <span className="font-mono font-bold">{purgePreview.counts.notifications}</span>
+                  </div>
+                  <div>
+                    Demo audit logs: <span className="font-mono font-bold">{purgePreview.counts.auditLogs}</span>
+                  </div>
+                  <div>
+                    Receipt files: <span className="font-mono font-bold">{purgePreview.counts.receiptFiles}</span>
+                  </div>
+                </div>
+              ) : null}
+
+              {purgeError && (
+                <div className="rounded border border-red-300 bg-red-100 px-3 py-2 text-xs text-red-900">
+                  {purgeError}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                  type="text"
+                  value={purgeConfirmText}
+                  onChange={(e) => setPurgeConfirmText(e.target.value)}
+                  placeholder="Type DELETE DEMO DATA to confirm"
+                  className="flex-1 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-mono text-slate-900"
+                />
+                <button
+                  type="button"
+                  disabled={busy || purgeConfirmText.trim() !== 'DELETE DEMO DATA'}
+                  onClick={handlePurgeDemoData}
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Purge Demo Data
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

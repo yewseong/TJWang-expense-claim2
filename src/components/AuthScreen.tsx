@@ -454,6 +454,15 @@ export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
           </div>
         )}
 
+        {!authState.signedIn &&
+          orgOptions &&
+          orgOptions.hasAdmin === false &&
+          orgOptions.bootstrapEmailConfigured === false && (
+            <div className="mx-auto max-w-md rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              No administrator yet — set BOOTSTRAP_ADMIN_EMAIL in the server settings.
+            </div>
+          )}
+
         {gateContent}
 
         {!gateContent && (mode === 'login' && !needsProfileCompletion) && (
@@ -505,7 +514,7 @@ export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder="Password"
                   className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
                 />
               </div>
@@ -656,7 +665,7 @@ export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
                       minLength={6}
                       value={suPassword}
                       onChange={(e) => setSuPassword(e.target.value)}
-                      placeholder="Minimum 6 characters"
+                      placeholder="Password"
                       className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>

@@ -10,6 +10,7 @@ import type {
   Role,
   User,
 } from '../src/types';
+import { createReferenceData } from '../src/services/referenceData';
 import { createServerApp } from './app';
 import {
   FakeAuthAdminService,
@@ -30,6 +31,7 @@ const openHarnesses: TestHarness[] = [];
 async function createTestHarness(options?: {
   seedReference?: boolean;
   configError?: string | null;
+  bootstrapAdminEmail?: string;
 }): Promise<TestHarness> {
   const repo = new InMemoryRepository();
   const storage = new InMemoryStorageService();
@@ -45,6 +47,7 @@ async function createTestHarness(options?: {
       storage,
       authAdmin,
       getConfigError: () => options?.configError ?? null,
+      getBootstrapAdminEmail: () => (options?.bootstrapAdminEmail ?? '').trim(),
     },
   });
 
@@ -732,4 +735,390 @@ describe('server API integration', () => {
     expect(claimAfterBounce?.status).toBe('APPROVED');
     expect(claimAfterBounce?.pvId).toBeNull();
   });
+
+  it('createReferenceData returns only reference entities with empty alternateFinalApproverId', () => {
+    const ref = createReferenceData();
+    expect(ref.companies).toHaveLength(4);
+    expect(ref.departments).toHaveLength(8);
+    expect(ref.departments.every((d) => d.hodUserId === null)).toBe(true);
+    expect(ref.categories).toHaveLength(13);
+    expect(ref.glAccounts).toHaveLength(52);
+    expect(ref.categoryGlMappings).toHaveLength(52);
+    expect(ref.settings.alternateFinalApproverId).toBe('');
+  });
+
+  it('auto-promotes first verified BOOTSTRAP_ADMIN_EMAIL user to ACTIVE ADMIN and keeps subsequent sign-ups pending', async () => {
+    // 1. Without BOOTSTRAP_ADMIN_EMAIL configured and no admin
+    const noBootstrapHarness = await createTestHarness({ bootstrapAdminEmail: '' });
+    const orgBefore = await apiJson<{
+      hasAdmin: boolean;
+      bootstrapEmailConfigured: boolean;
+    }>(noBootstrapHarness.baseUrl, '/api/public/org-options');
+    expect(orgBefore.status).toBe(200);
+    expect(orgBefore.data.hasAdmin).toBe(false);
+    expect(orgBefore.data.bootstrapEmailConfigured).toBe(false);
+
+    // 2. With BOOTSTRAP_ADMIN_EMAIL configured
+    const harness = await createTestHarness({
+      bootstrapAdminEmail: 'First.Admin@wanggroup.my',
+    });
+
+    const orgConfigured = await apiJson<{
+      hasAdmin: boolean;
+      bootstrapEmailConfigured: boolean;
+    }>(harness.baseUrl, '/api/public/org-options');
+    expect(orgConfigured.status).toBe(200);
+    expect(orgConfigured.data.hasAdmin).toBe(false);
+    expect(orgConfigured.data.bootstrapEmailConfigured).toBe(true);
+
+    const profileBody = {
+      fullName: 'Portal Owner',
+      icOrStaffNo: 'IWC-0001',
+      mobile: '012-1111111',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      bankName: 'Maybank',
+      bankAccountHolder: 'Portal Owner',
+      bankAccountNo: '111122223333',
+    };
+
+    // Non-matching email stays PENDING_APPROVAL even after verifying email
+    harness.authAdmin.registerToken('tok-staff-other', {
+      uid: 'uid-staff-other',
+      email: 'someone@wanggroup.my',
+      emailVerified: true,
+    });
+    const otherSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
+      method: 'POST',
+      token: 'tok-staff-other',
+      body: { ...profileBody, fullName: 'Other Staff' },
+    });
+    expect(otherSignup.status).toBe(201);
+    expect(otherSignup.data.user.status).toBe('PENDING_APPROVAL');
+    expect(otherSignup.data.user.roles).toEqual(['EMPLOYEE']);
+
+    // Bootstrap admin signs up before email verification -> starts PENDING_APPROVAL
+    harness.authAdmin.registerToken('tok-boot-admin', {
+      uid: 'uid-boot-admin',
+      email: 'first.admin@wanggroup.my',
+      emailVerified: false,
+    });
+    const bootSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
+      method: 'POST',
+      token: 'tok-boot-admin',
+      body: profileBody,
+    });
+    expect(bootSignup.status).toBe(201);
+    expect(bootSignup.data.user.status).toBe('PENDING_APPROVAL');
+
+    // User verifies email -> /api/me auto-promotes to ACTIVE + [ADMIN, EMPLOYEE]
+    harness.authAdmin.registerToken('tok-boot-admin', {
+      uid: 'uid-boot-admin',
+      email: 'first.admin@wanggroup.my',
+      emailVerified: true,
+    });
+    const meRes = await apiJson<{ user: User }>(harness.baseUrl, '/api/me', {
+      token: 'tok-boot-admin',
+    });
+    expect(meRes.status).toBe(200);
+    expect(meRes.data.user.status).toBe('ACTIVE');
+    expect(meRes.data.user.roles).toEqual(expect.arrayContaining(['ADMIN', 'EMPLOYEE']));
+
+    // Can now access /api/bootstrap and audit log contains BOOTSTRAP_ADMIN_CREATED
+    const bootRes = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-boot-admin',
+    });
+    expect(bootRes.status).toBe(200);
+    expect(bootRes.data.auditLogs.some((l) => l.action === 'BOOTSTRAP_ADMIN_CREATED')).toBe(
+      true,
+    );
+
+    // Public org-options now reports hasAdmin: true
+    const orgAfter = await apiJson<{
+      hasAdmin: boolean;
+      bootstrapEmailConfigured: boolean;
+    }>(harness.baseUrl, '/api/public/org-options');
+    expect(orgAfter.data.hasAdmin).toBe(true);
+
+    // A second sign-up stays PENDING_APPROVAL until Admin approves
+    harness.authAdmin.registerToken('tok-second', {
+      uid: 'uid-second',
+      email: 'second.staff@wanggroup.my',
+      emailVerified: true,
+    });
+    const secondSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
+      method: 'POST',
+      token: 'tok-second',
+      body: { ...profileBody, fullName: 'Second Staff', icOrStaffNo: 'IWC-0002' },
+    });
+    expect(secondSignup.status).toBe(201);
+    expect(secondSignup.data.user.status).toBe('PENDING_APPROVAL');
+    expect(secondSignup.data.user.roles).toEqual(['EMPLOYEE']);
+
+    const secondBootstrapBefore = await apiJson<{ code: string }>(
+      harness.baseUrl,
+      '/api/bootstrap',
+      { token: 'tok-second' },
+    );
+    expect(secondBootstrapBefore.status).toBe(403);
+    expect(secondBootstrapBefore.data.code).toBe('PENDING_APPROVAL');
+
+    const approveSecond = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/admin/signups/uid-second',
+      {
+        method: 'POST',
+        token: 'tok-boot-admin',
+        body: { approve: true },
+      },
+    );
+    expect(approveSecond.status).toBe(200);
+    expect(approveSecond.data.user.status).toBe('ACTIVE');
+  });
+
+  it('previews and safely purges only legacy demo data and storage receipts while preserving real users, claims, and reference data', async () => {
+    const harness = await createTestHarness();
+    const admin = seedUser(harness, {
+      id: 'uid-real-admin',
+      token: 'tok-real-admin',
+      roles: ['ADMIN', 'EMPLOYEE'],
+    });
+    const realStaff = seedUser(harness, {
+      id: 'uid-real-staff',
+      token: 'tok-real-staff',
+      roles: ['EMPLOYEE'],
+    });
+
+    // Legacy demo records
+    harness.repo.users.set('usr-demo-1', {
+      ...realStaff,
+      id: 'usr-demo-1',
+      email: 'demo1@example.com',
+      fullName: 'Legacy Demo Staff',
+    });
+
+    const demoAtt: Attachment = {
+      id: 'att-demo-1',
+      fileName: 'demo.jpg',
+      mimeType: 'image/jpeg',
+      storagePath: 'receipts/comp-iwc/clm-1/ln-1/att-demo-1-demo.jpg',
+      sizeBytes: 1200,
+      uploadedAt: '2026-01-01T00:00:00.000Z',
+    };
+    await harness.storage.uploadFile(
+      demoAtt.storagePath,
+      Buffer.from('demo-bytes'),
+      'image/jpeg',
+    );
+    harness.repo.claims.set('clm-1', {
+      id: 'clm-1',
+      claimNo: 'CLM-2026-0001',
+      employeeId: 'usr-demo-1',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      title: 'Legacy Demo Claim',
+      claimMonth: '2026-01',
+      status: 'PAID',
+      lines: [makeLine({ id: 'ln-1', attachments: [demoAtt], noReceipt: false })],
+      totalAmount: 120,
+      approvedTotal: 120,
+      totalSst: 0,
+      routeSnapshot: [],
+      thresholdSnapshot: 2000,
+      approvalHistory: [],
+      pvId: 'pv-1',
+      submittedAt: '2026-01-01T00:00:00.000Z',
+      lastActionAt: '2026-01-01T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    harness.repo.paymentVouchers.set('pv-1', {
+      id: 'pv-1',
+      pvNo: 'IWC-PV-2026-0001',
+      companyId: 'comp-iwc',
+      employeeId: 'usr-demo-1',
+      departmentId: 'dept-iwc-audit',
+      claimIds: ['clm-1'],
+      claimNos: ['CLM-2026-0001'],
+      pvDate: '2026-01-02',
+      paidDate: '2026-01-02',
+      paymentMethod: 'IBG_DUITNOW',
+      paymentReference: 'DEMO-REF',
+      payingBankAccount: 'Maybank Operating',
+      totalAmount: 120,
+      totalSst: 0,
+      amountInWords: 'Ringgit Malaysia One Hundred Twenty Only',
+      status: 'ISSUED',
+      preparedBy: { userId: 'usr-demo-1', name: 'Demo', timestamp: '2026-01-02T00:00:00.000Z' },
+      checkedBy: {
+        userId: 'usr-demo-1',
+        name: 'Demo',
+        timestamp: '2026-01-02T00:00:00.000Z',
+        roleLabel: 'HOD',
+      },
+      approvedBy: { userId: 'usr-demo-1', name: 'Demo', timestamp: '2026-01-02T00:00:00.000Z' },
+      receivedBy: {
+        userId: 'usr-demo-1',
+        name: 'Demo',
+        staffNo: 'D-001',
+        timestamp: '2026-01-02T00:00:00.000Z',
+      },
+      payeeBankSnapshot: {
+        bankName: 'Maybank',
+        accountHolder: 'Demo',
+        accountNo: '1234',
+      },
+      createdAt: '2026-01-02T00:00:00.000Z',
+    });
+    harness.repo.notifications.set('ntf-1', {
+      id: 'ntf-1',
+      userId: 'usr-demo-1',
+      title: 'Demo Notif',
+      message: 'Demo',
+      emailPreviewNote: 'Demo',
+      read: false,
+      createdAt: '2026-01-02T00:00:00.000Z',
+    });
+    harness.repo.auditLogs.push({
+      id: 'aud-1',
+      timestamp: '2026-01-02T00:00:00.000Z',
+      userId: 'usr-demo-1',
+      userName: 'Legacy Demo Staff',
+      action: 'CLAIM_SUBMITTED',
+      entityType: 'CLAIM',
+      entityId: 'clm-1',
+    });
+
+    // Real production claim + receipt file created by real user
+    const realAtt: Attachment = {
+      id: 'att-real-1',
+      fileName: 'real.jpg',
+      mimeType: 'image/jpeg',
+      storagePath: 'receipts/comp-iwc/clm-mk4real-abcdef/ln-1/att-real-1-real.jpg',
+      sizeBytes: 1500,
+      uploadedAt: '2026-11-01T00:00:00.000Z',
+    };
+    await harness.storage.uploadFile(
+      realAtt.storagePath,
+      Buffer.from('real-bytes'),
+      'image/jpeg',
+    );
+    harness.repo.claims.set('clm-mk4real-abcdef', {
+      id: 'clm-mk4real-abcdef',
+      claimNo: 'CLM-2026-0002',
+      employeeId: realStaff.id,
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      title: 'Real Staff Travel',
+      claimMonth: '2026-11',
+      status: 'APPROVED',
+      lines: [makeLine({ id: 'ln-1', attachments: [realAtt], noReceipt: false })],
+      totalAmount: 120,
+      approvedTotal: 120,
+      totalSst: 0,
+      routeSnapshot: [],
+      thresholdSnapshot: 2000,
+      approvalHistory: [],
+      submittedAt: '2026-11-01T00:00:00.000Z',
+      lastActionAt: '2026-11-01T00:00:00.000Z',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+
+    // Non-admin blocked
+    const forbiddenPreview = await apiJson(
+      harness.baseUrl,
+      '/api/admin/purge-demo-data',
+      { token: 'tok-real-staff' },
+    );
+    expect(forbiddenPreview.status).toBe(403);
+
+    // Admin preview counts
+    const previewRes = await apiJson<{
+      counts: {
+        users: number;
+        claims: number;
+        paymentVouchers: number;
+        notifications: number;
+        auditLogs: number;
+        receiptFiles: number;
+      };
+      alreadyPurged: boolean;
+    }>(harness.baseUrl, '/api/admin/purge-demo-data', { token: 'tok-real-admin' });
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.data.alreadyPurged).toBe(false);
+    expect(previewRes.data.counts).toEqual({
+      users: 1,
+      claims: 1,
+      paymentVouchers: 1,
+      notifications: 1,
+      auditLogs: 1,
+      receiptFiles: 1,
+    });
+
+    // Wrong confirmation rejected
+    const badConfirm = await apiJson(harness.baseUrl, '/api/admin/purge-demo-data', {
+      method: 'POST',
+      token: 'tok-real-admin',
+      body: { confirmation: 'delete demo' },
+    });
+    expect(badConfirm.status).toBe(400);
+    expect(harness.repo.users.has('usr-demo-1')).toBe(true);
+
+    // Valid confirmation purges ONLY demo records & receipt files
+    const purgeRes = await apiJson<{
+      deleted: {
+        users: number;
+        claims: number;
+        paymentVouchers: number;
+        notifications: number;
+        auditLogs: number;
+        receiptFiles: number;
+      };
+      alreadyPurged: boolean;
+    }>(harness.baseUrl, '/api/admin/purge-demo-data', {
+      method: 'POST',
+      token: 'tok-real-admin',
+      body: { confirmation: 'DELETE DEMO DATA' },
+    });
+    expect(purgeRes.status).toBe(200);
+    expect(purgeRes.data.alreadyPurged).toBe(true);
+    expect(purgeRes.data.deleted).toEqual({
+      users: 1,
+      claims: 1,
+      paymentVouchers: 1,
+      notifications: 1,
+      auditLogs: 1,
+      receiptFiles: 1,
+    });
+
+    // Demo data removed
+    expect(harness.repo.users.has('usr-demo-1')).toBe(false);
+    expect(harness.repo.claims.has('clm-1')).toBe(false);
+    expect(harness.repo.paymentVouchers.has('pv-1')).toBe(false);
+    expect(harness.repo.notifications.has('ntf-1')).toBe(false);
+    expect(await harness.storage.downloadFile(demoAtt.storagePath)).toBeNull();
+
+    // Real users, claims, receipt files, reference data, aud-init, and new audit log preserved
+    expect(harness.repo.users.has(admin.id)).toBe(true);
+    expect(harness.repo.users.has(realStaff.id)).toBe(true);
+    expect(harness.repo.claims.has('clm-mk4real-abcdef')).toBe(true);
+    expect(await harness.storage.downloadFile(realAtt.storagePath)).not.toBeNull();
+    expect(harness.repo.companies.size).toBe(4);
+    expect(harness.repo.departments.size).toBe(8);
+    const logsAfter = await harness.repo.getAllAuditLogs();
+    expect(logsAfter.some((l) => l.action === 'REFERENCE_DATA_INITIALISED')).toBe(true);
+    expect(logsAfter.some((l) => l.action === 'DEMO_DATA_PURGED')).toBe(true);
+    expect(logsAfter.some((l) => l.id === 'aud-1')).toBe(false);
+
+    // Subsequent preview shows alreadyPurged: true and 0 remaining demo items
+    const previewAfter = await apiJson<{
+      counts: { users: number; claims: number };
+      alreadyPurged: boolean;
+    }>(harness.baseUrl, '/api/admin/purge-demo-data', { token: 'tok-real-admin' });
+    expect(previewAfter.data.alreadyPurged).toBe(true);
+    expect(previewAfter.data.counts.users).toBe(0);
+    expect(previewAfter.data.counts.claims).toBe(0);
+  });
 });
+

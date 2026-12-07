@@ -295,7 +295,7 @@ export interface AppNotification {
   userId: string;
   title: string;
   message: string;
-  emailPreviewNote: string; // e.g. "Email would be sent to chloe.lim@wanggroup.my"
+  emailPreviewNote: string; // e.g. "Email would be sent to staff@wanggroup.my"
   entityType?: 'CLAIM' | 'PV' | 'USER';
   entityId?: string;
   read: boolean;
@@ -313,6 +313,8 @@ export interface OrgOptions {
   companies: Array<Pick<Company, 'id' | 'name' | 'pvPrefix'>>;
   departments: Array<Pick<Department, 'id' | 'companyId' | 'name'>>;
   allowedEmailDomains: string[];
+  hasAdmin?: boolean;
+  bootstrapEmailConfigured?: boolean;
 }
 
 export interface PortalDatabase {

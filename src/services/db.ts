@@ -435,6 +435,32 @@ export async function adminSaveCategoryGLMapping(
   return res.mapping;
 }
 
+export interface DemoPurgeCounts {
+  users: number;
+  claims: number;
+  paymentVouchers: number;
+  notifications: number;
+  auditLogs: number;
+  receiptFiles: number;
+}
+
+export async function getDemoPurgePreview(): Promise<{
+  counts: DemoPurgeCounts;
+  alreadyPurged: boolean;
+}> {
+  return apiFetch('/api/admin/purge-demo-data', { isMutation: false });
+}
+
+export async function purgeDemoData(confirmation: string): Promise<{
+  deleted: DemoPurgeCounts;
+  alreadyPurged: boolean;
+}> {
+  return apiFetch('/api/admin/purge-demo-data', {
+    method: 'POST',
+    body: JSON.stringify({ confirmation }),
+  });
+}
+
 export async function markNotificationRead(id: string): Promise<void> {
   await apiFetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
     method: 'POST',

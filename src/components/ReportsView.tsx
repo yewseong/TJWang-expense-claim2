@@ -726,15 +726,23 @@ export function ReportsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {breakdownByDept.map((row) => (
-                  <tr key={row.label}>
-                    <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                    <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
-                      {formatRM(row.total)}
+                {breakdownByDept.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                      No claims data matches your filters yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  breakdownByDept.map((row) => (
+                    <tr key={row.label}>
+                      <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
+                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                        {formatRM(row.total)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -752,15 +760,23 @@ export function ReportsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {breakdownByCategory.map((row) => (
-                  <tr key={row.label}>
-                    <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                    <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
-                      {formatRM(row.total)}
+                {breakdownByCategory.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                      No expense category spend matches your filters yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  breakdownByCategory.map((row) => (
+                    <tr key={row.label}>
+                      <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
+                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                        {formatRM(row.total)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -783,22 +799,30 @@ export function ReportsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {glSpendRows.map((r, i) => (
-                  <tr key={`${r.companyName}-${r.glCode}-${i}`}>
-                    <td className="px-5 py-3 text-xs text-slate-700">{r.companyName}</td>
-                    <td className="px-4 py-3 font-mono font-semibold text-slate-900">
-                      {r.glCode}
-                    </td>
-                    <td className="px-4 py-3 text-slate-800">{r.glName}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">{r.lines}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
-                      {formatRM(r.sst, false)}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums">
-                      {formatRM(r.total)}
+                {glSpendRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                      No GL spend records match your filters yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  glSpendRows.map((r, i) => (
+                    <tr key={`${r.companyName}-${r.glCode}-${i}`}>
+                      <td className="px-5 py-3 text-xs text-slate-700">{r.companyName}</td>
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-900">
+                        {r.glCode}
+                      </td>
+                      <td className="px-4 py-3 text-slate-800">{r.glName}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">{r.lines}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {formatRM(r.sst, false)}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums">
+                        {formatRM(r.total)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -825,28 +849,36 @@ export function ReportsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredPVs.map((pv) => (
-                    <tr
-                      key={pv.id}
-                      onClick={() => onOpenPV(pv.id)}
-                      className="cursor-pointer hover:bg-slate-50"
-                    >
-                      <td className="px-5 py-2.5 font-mono text-xs font-bold text-teal-900">
-                        {pv.pvNo}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs">{getCompanyName(pv.companyId)}</td>
-                      <td className="px-4 py-2.5 font-medium">{getUserName(pv.employeeId)}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
-                        {formatDateDMY(pv.paidDate)}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs font-medium">
-                        {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
-                      </td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
-                        {formatRM(pv.totalAmount)}
+                  {filteredPVs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                        No Payment Vouchers have been issued yet.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredPVs.map((pv) => (
+                      <tr
+                        key={pv.id}
+                        onClick={() => onOpenPV(pv.id)}
+                        className="cursor-pointer hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-2.5 font-mono text-xs font-bold text-teal-900">
+                          {pv.pvNo}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs">{getCompanyName(pv.companyId)}</td>
+                        <td className="px-4 py-2.5 font-medium">{getUserName(pv.employeeId)}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                          {formatDateDMY(pv.paidDate)}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs font-medium">
+                          {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
+                        </td>
+                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                          {formatRM(pv.totalAmount)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -944,24 +976,32 @@ export function ReportsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {journalRows.map((r, i) => (
-                  <tr key={`${r.pvNo}-${i}`}>
-                    <td className="px-4 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                      {r.date}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono font-semibold whitespace-nowrap">
-                      {r.pvNo}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono font-semibold">{r.glCode}</td>
-                    <td className="px-4 py-2.5 text-slate-800">{r.description}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatRM(r.amount, false)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatRM(r.sst, false)}
+                {journalRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                      No issued Payment Voucher journal lines match your filters yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  journalRows.map((r, i) => (
+                    <tr key={`${r.pvNo}-${i}`}>
+                      <td className="px-4 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                        {r.date}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono font-semibold whitespace-nowrap">
+                        {r.pvNo}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono font-semibold">{r.glCode}</td>
+                      <td className="px-4 py-2.5 text-slate-800">{r.description}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                        {formatRM(r.amount, false)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                        {formatRM(r.sst, false)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

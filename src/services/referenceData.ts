@@ -1,12 +1,11 @@
 import type {
   AppSettings,
-  AuditLogEntry,
   Category,
   CategoryGLMapping,
   Company,
   Department,
   GLAccount,
-} from '../src/types/index.ts';
+} from '../types/index.ts';
 
 export const DEFAULT_GL_TEMPLATE: Array<{ code: string; name: string; catId: string }> = [
   { code: '6100', name: 'Travel – Mileage', catId: 'cat-mileage' },
@@ -31,10 +30,9 @@ export interface ReferenceDataBundle {
   glAccounts: GLAccount[];
   categoryGlMappings: CategoryGLMapping[];
   settings: AppSettings;
-  initAuditLog: AuditLogEntry;
 }
 
-export function buildReferenceData(nowIso: string = new Date().toISOString()): ReferenceDataBundle {
+export function createReferenceData(): ReferenceDataBundle {
   const companies: Company[] = [
     {
       id: 'comp-iwc',
@@ -149,24 +147,6 @@ export function buildReferenceData(nowIso: string = new Date().toISOString()): R
     allowedEmailDomains: [],
   };
 
-  const initAuditLog: AuditLogEntry = {
-    id: 'aud-init',
-    timestamp: nowIso,
-    userId: 'system',
-    userName: 'System',
-    action: 'REFERENCE_DATA_INITIALISED',
-    entityType: 'SETTINGS',
-    entityId: 'app',
-    after: {
-      companies: companies.length,
-      departments: departments.length,
-      categories: categories.length,
-      glAccounts: glAccounts.length,
-    },
-    comment:
-      'Initialised reference data: 4 companies, 8 departments, 13 expense categories, GL chart of accounts, and default portal settings.',
-  };
-
   return {
     companies,
     departments,
@@ -174,6 +154,5 @@ export function buildReferenceData(nowIso: string = new Date().toISOString()): R
     glAccounts,
     categoryGlMappings,
     settings,
-    initAuditLog,
   };
 }

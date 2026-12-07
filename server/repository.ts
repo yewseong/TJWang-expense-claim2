@@ -14,7 +14,7 @@ import type {
   User,
 } from '../src/types/index.ts';
 import { getAdminAuth, getAdminBucket, getAdminFirestore } from './firebaseAdmin.ts';
-import { buildReferenceData } from './referenceData.ts';
+import { createReferenceData } from '../src/services/referenceData.ts';
 
 export function makeServerUid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -94,6 +94,15 @@ export interface RepoTransaction {
   getNotificationsForUser(userId: string): Promise<AppNotification[]>;
 }
 
+export interface DemoDeletionBatch {
+  userIds: string[];
+  claimIds: string[];
+  pvIds: string[];
+  notificationIds: string[];
+  auditLogIds: string[];
+  attachmentIds: string[];
+}
+
 export interface ClaimsRepository {
   ensureReferenceDataSeeded(): Promise<boolean>;
   getAllCompanies(): Promise<Company[]>;
@@ -109,14 +118,22 @@ export interface ClaimsRepository {
   getAllPaymentVouchers(): Promise<PaymentVoucher[]>;
   getPaymentVoucherById(id: string): Promise<PaymentVoucher | null>;
   getAllAuditLogs(): Promise<AuditLogEntry[]>;
+  getAllNotifications(): Promise<AppNotification[]>;
   getNotificationsForUser(userId: string): Promise<AppNotification[]>;
+  getAllAttachmentRecords(): Promise<StoredAttachmentRecord[]>;
   getAttachmentRecord(id: string): Promise<StoredAttachmentRecord | null>;
+  deleteDocuments(
+    deletions: DemoDeletionBatch,
+    auditEntry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { id?: string; timestamp?: string },
+  ): Promise<AuditLogEntry>;
   runTransaction<T>(fn: (tx: RepoTransaction) => Promise<T>): Promise<T>;
 }
 
 export interface StorageService {
   uploadFile(storagePath: string, buffer: Buffer, contentType: string): Promise<void>;
   downloadFile(storagePath: string): Promise<{ buffer: Buffer; contentType: string } | null>;
+  deleteFile(storagePath: string): Promise<void>;
+  listFiles(prefix: string): Promise<string[]>;
 }
 
 export interface DecodedAuthUser {
@@ -177,7 +194,24 @@ export class FirestoreRepository implements ClaimsRepository {
         return false;
       }
 
-      const refData = buildReferenceData();
+      const refData = createReferenceData();
+      const initAuditLog: AuditLogEntry = {
+        id: 'aud-init',
+        timestamp: new Date().toISOString(),
+        userId: 'system',
+        userName: 'System',
+        action: 'REFERENCE_DATA_INITIALISED',
+        entityType: 'SETTINGS',
+        entityId: 'app',
+        after: {
+          companies: refData.companies.length,
+          departments: refData.departments.length,
+          categories: refData.categories.length,
+          glAccounts: refData.glAccounts.length,
+        },
+        comment:
+          'Initialised reference data: 4 companies, 8 departments, 13 expense categories, GL chart of accounts, and default portal settings.',
+      };
 
       for (const comp of refData.companies) {
         t.set(this.db.collection(COLLECTIONS.companies).doc(comp.id), stripUndefined(comp));
@@ -201,8 +235,8 @@ export class FirestoreRepository implements ClaimsRepository {
       }
       t.set(this.db.collection(COLLECTIONS.settings).doc('app'), stripUndefined(refData.settings));
       t.set(
-        this.db.collection(COLLECTIONS.auditLogs).doc(refData.initAuditLog.id),
-        stripUndefined(refData.initAuditLog),
+        this.db.collection(COLLECTIONS.auditLogs).doc(initAuditLog.id),
+        stripUndefined(initAuditLog),
       );
       return true;
     });
@@ -276,6 +310,11 @@ export class FirestoreRepository implements ClaimsRepository {
     return list.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   }
 
+  async getAllNotifications(): Promise<AppNotification[]> {
+    const list = await this.readCollection<AppNotification>(COLLECTIONS.notifications);
+    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
   async getNotificationsForUser(userId: string): Promise<AppNotification[]> {
     const snap = await this.db
       .collection(COLLECTIONS.notifications)
@@ -285,9 +324,60 @@ export class FirestoreRepository implements ClaimsRepository {
     return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async getAllAttachmentRecords(): Promise<StoredAttachmentRecord[]> {
+    return this.readCollection<StoredAttachmentRecord>(COLLECTIONS.attachments);
+  }
+
   async getAttachmentRecord(id: string): Promise<StoredAttachmentRecord | null> {
     const doc = await this.db.collection(COLLECTIONS.attachments).doc(id).get();
     return doc.exists ? (doc.data() as StoredAttachmentRecord) : null;
+  }
+
+  async deleteDocuments(
+    deletions: DemoDeletionBatch,
+    auditEntry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { id?: string; timestamp?: string },
+  ): Promise<AuditLogEntry> {
+    const refs = [
+      ...deletions.userIds.map((id) => this.db.collection(COLLECTIONS.users).doc(id)),
+      ...deletions.claimIds.map((id) => this.db.collection(COLLECTIONS.claims).doc(id)),
+      ...deletions.pvIds.map((id) => this.db.collection(COLLECTIONS.paymentVouchers).doc(id)),
+      ...deletions.notificationIds.map((id) =>
+        this.db.collection(COLLECTIONS.notifications).doc(id),
+      ),
+      ...deletions.auditLogIds.map((id) => this.db.collection(COLLECTIONS.auditLogs).doc(id)),
+      ...deletions.attachmentIds.map((id) => this.db.collection(COLLECTIONS.attachments).doc(id)),
+    ];
+
+    const fullAudit: AuditLogEntry = {
+      ...cloneData(auditEntry),
+      id: auditEntry.id || makeServerUid('aud'),
+      timestamp: auditEntry.timestamp || new Date().toISOString(),
+    };
+
+    const CHUNK = 450;
+    for (let i = 0; i < refs.length; i += CHUNK) {
+      const slice = refs.slice(i, i + CHUNK);
+      const batch = this.db.batch();
+      for (const ref of slice) {
+        batch.delete(ref);
+      }
+      if (i + CHUNK >= refs.length) {
+        batch.create(
+          this.db.collection(COLLECTIONS.auditLogs).doc(fullAudit.id),
+          stripUndefined(fullAudit),
+        );
+      }
+      await batch.commit();
+    }
+
+    if (refs.length === 0) {
+      await this.db
+        .collection(COLLECTIONS.auditLogs)
+        .doc(fullAudit.id)
+        .create(stripUndefined(fullAudit));
+    }
+
+    return fullAudit;
   }
 
   async runTransaction<T>(fn: (tx: RepoTransaction) => Promise<T>): Promise<T> {
@@ -590,6 +680,17 @@ export class FirestoreStorageService implements StorageService {
       contentType: String(metadata.contentType || 'application/octet-stream'),
     };
   }
+
+  async deleteFile(storagePath: string): Promise<void> {
+    const bucket = getAdminBucket();
+    await bucket.file(storagePath).delete({ ignoreNotFound: true });
+  }
+
+  async listFiles(prefix: string): Promise<string[]> {
+    const bucket = getAdminBucket();
+    const [files] = await bucket.getFiles({ prefix });
+    return files.map((f) => f.name);
+  }
 }
 
 export class FirestoreAuthAdminService implements AuthAdminService {
@@ -630,7 +731,24 @@ export class InMemoryRepository implements ClaimsRepository {
 
   async ensureReferenceDataSeeded(): Promise<boolean> {
     if (this.companies.size > 0) return false;
-    const refData = buildReferenceData();
+    const refData = createReferenceData();
+    const initAuditLog: AuditLogEntry = {
+      id: 'aud-init',
+      timestamp: new Date().toISOString(),
+      userId: 'system',
+      userName: 'System',
+      action: 'REFERENCE_DATA_INITIALISED',
+      entityType: 'SETTINGS',
+      entityId: 'app',
+      after: {
+        companies: refData.companies.length,
+        departments: refData.departments.length,
+        categories: refData.categories.length,
+        glAccounts: refData.glAccounts.length,
+      },
+      comment:
+        'Initialised reference data: 4 companies, 8 departments, 13 expense categories, GL chart of accounts, and default portal settings.',
+    };
     for (const c of refData.companies) this.companies.set(c.id, cloneData(c));
     for (const d of refData.departments) this.departments.set(d.id, cloneData(d));
     for (const cat of refData.categories) this.categories.set(cat.id, cloneData(cat));
@@ -639,7 +757,7 @@ export class InMemoryRepository implements ClaimsRepository {
       this.categoryGlMappings.set(mappingDocId(m.companyId, m.categoryId), cloneData(m));
     }
     this.settings = cloneData(refData.settings);
-    this.auditLogs.unshift(cloneData(refData.initAuditLog));
+    this.auditLogs.unshift(initAuditLog);
     return true;
   }
 
@@ -708,15 +826,51 @@ export class InMemoryRepository implements ClaimsRepository {
     return cloneData(this.auditLogs).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   }
 
+  async getAllNotifications(): Promise<AppNotification[]> {
+    return cloneData(Array.from(this.notifications.values())).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    );
+  }
+
   async getNotificationsForUser(userId: string): Promise<AppNotification[]> {
     return cloneData(
       Array.from(this.notifications.values()).filter((n) => n.userId === userId),
     ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async getAllAttachmentRecords(): Promise<StoredAttachmentRecord[]> {
+    return cloneData(Array.from(this.attachments.values()));
+  }
+
   async getAttachmentRecord(id: string): Promise<StoredAttachmentRecord | null> {
     const r = this.attachments.get(id);
     return r ? cloneData(r) : null;
+  }
+
+  async deleteDocuments(
+    deletions: DemoDeletionBatch,
+    auditEntry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { id?: string; timestamp?: string },
+  ): Promise<AuditLogEntry> {
+    const run = this.txChain.then(async () => {
+      for (const id of deletions.userIds) this.users.delete(id);
+      for (const id of deletions.claimIds) this.claims.delete(id);
+      for (const id of deletions.pvIds) this.paymentVouchers.delete(id);
+      for (const id of deletions.notificationIds) this.notifications.delete(id);
+      for (const id of deletions.attachmentIds) this.attachments.delete(id);
+      if (deletions.auditLogIds.length > 0) {
+        const dropSet = new Set(deletions.auditLogIds);
+        this.auditLogs = this.auditLogs.filter((l) => !dropSet.has(l.id));
+      }
+      const fullAudit: AuditLogEntry = {
+        ...cloneData(auditEntry),
+        id: auditEntry.id || makeServerUid('aud'),
+        timestamp: auditEntry.timestamp || new Date().toISOString(),
+      };
+      this.auditLogs.unshift(fullAudit);
+      return cloneData(fullAudit);
+    });
+    this.txChain = run.catch(() => {});
+    return run;
   }
 
   async runTransaction<T>(fn: (tx: RepoTransaction) => Promise<T>): Promise<T> {
@@ -898,6 +1052,14 @@ export class InMemoryStorageService implements StorageService {
     storagePath: string,
   ): Promise<{ buffer: Buffer; contentType: string } | null> {
     return this.files.get(storagePath) || null;
+  }
+
+  async deleteFile(storagePath: string): Promise<void> {
+    this.files.delete(storagePath);
+  }
+
+  async listFiles(prefix: string): Promise<string[]> {
+    return Array.from(this.files.keys()).filter((k) => k.startsWith(prefix));
   }
 }
 

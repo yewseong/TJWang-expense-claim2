@@ -290,8 +290,18 @@ export function DashboardView({
         </div>
 
         {visibleClaims.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No claims in your scope yet. Start by submitting a new claim.
+          <div className="p-10 text-center space-y-3">
+            <div className="text-sm text-slate-500">
+              No claims yet — tap New Claim to start.
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('new_claim')}
+              className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              New Claim
+            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">

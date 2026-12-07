@@ -45,7 +45,9 @@ import {
   type AuthAdminService,
   type ClaimsRepository,
   type DecodedAuthUser,
+  type DemoDeletionBatch,
   type RepoTransaction,
+  type StorageService,
 } from './repository.ts';
 
 export class HttpError extends Error {
@@ -171,10 +173,88 @@ export interface SignupPayload {
   bankAccountNo: string;
 }
 
+function getBootstrapEmail(override?: string): string {
+  return (override !== undefined ? override : process.env.BOOTSTRAP_ADMIN_EMAIL || '')
+    .trim()
+    .toLowerCase();
+}
+
+async function tryPromoteBootstrapAdminInTx(
+  tx: RepoTransaction,
+  user: User,
+  bootstrapEmail: string,
+): Promise<User> {
+  if (!bootstrapEmail || !user.emailVerified) {
+    return user;
+  }
+  if (user.email.trim().toLowerCase() !== bootstrapEmail) {
+    return user;
+  }
+
+  const allUsers = await tx.getAllUsers();
+  const hasActiveAdmin = allUsers.some(
+    (u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'),
+  );
+  if (hasActiveAdmin) {
+    return user;
+  }
+
+  const nextRoles: Role[] = Array.from(new Set<Role>(['ADMIN', 'EMPLOYEE', ...(user.roles || [])]));
+  const promoted: User = {
+    ...user,
+    status: 'ACTIVE',
+    roles: nextRoles,
+  };
+  tx.setUser(promoted);
+  tx.appendAuditLog({
+    userId: promoted.id,
+    userName: promoted.fullName,
+    action: 'BOOTSTRAP_ADMIN_CREATED',
+    entityType: 'USER',
+    entityId: promoted.id,
+    before: { status: user.status, roles: user.roles },
+    after: { status: promoted.status, roles: promoted.roles, email: promoted.email },
+    comment: `First administrator (${promoted.email}) automatically activated via BOOTSTRAP_ADMIN_EMAIL.`,
+  });
+  return promoted;
+}
+
+export async function syncVerifiedUserAndBootstrap(
+  repo: ClaimsRepository,
+  decodedAuth: DecodedAuthUser,
+  bootstrapEmailOverride?: string,
+): Promise<User | null> {
+  const existing = await repo.getUserById(decodedAuth.uid);
+  if (!existing) return null;
+  if (!decodedAuth.emailVerified) return existing;
+
+  const bootstrapEmail = getBootstrapEmail(bootstrapEmailOverride);
+  const needsEmailSync = !existing.emailVerified;
+  const mightBootstrap =
+    Boolean(bootstrapEmail) &&
+    existing.email.trim().toLowerCase() === bootstrapEmail &&
+    existing.status === 'PENDING_APPROVAL';
+
+  if (!needsEmailSync && !mightBootstrap) {
+    return existing;
+  }
+
+  return repo.runTransaction(async (tx) => {
+    const current = await tx.getUser(decodedAuth.uid);
+    if (!current) return null;
+    const synced: User = current.emailVerified ? current : { ...current, emailVerified: true };
+    if (!current.emailVerified) {
+      tx.setUser(synced);
+    }
+    return tryPromoteBootstrapAdminInTx(tx, synced, bootstrapEmail);
+  });
+}
+
 export async function registerStaffSignup(
   repo: ClaimsRepository,
   decodedAuth: DecodedAuthUser,
   payload: SignupPayload,
+  bootstrapEmailOverride?: string,
 ): Promise<User> {
   const cleanEmail = decodedAuth.email.trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -203,15 +283,19 @@ export async function registerStaffSignup(
     throw new HttpError(400, 'Please complete your bank details for claim reimbursements.');
   }
 
+  const bootstrapEmail = getBootstrapEmail(bootstrapEmailOverride);
+
   return repo.runTransaction(async (tx) => {
     const existingByUid = await tx.getUser(decodedAuth.uid);
     if (existingByUid) {
-      if (existingByUid.emailVerified !== decodedAuth.emailVerified && decodedAuth.emailVerified) {
-        const updated = { ...existingByUid, emailVerified: true };
-        tx.setUser(updated);
-        return updated;
+      const synced =
+        decodedAuth.emailVerified && !existingByUid.emailVerified
+          ? { ...existingByUid, emailVerified: true }
+          : existingByUid;
+      if (synced !== existingByUid) {
+        tx.setUser(synced);
       }
-      return existingByUid;
+      return tryPromoteBootstrapAdminInTx(tx, synced, bootstrapEmail);
     }
 
     const [settings, company, dept, allUsers] = await Promise.all([
@@ -281,19 +365,23 @@ export async function registerStaffSignup(
       comment: 'New staff sign-up submitted for email verification and Admin approval.',
     });
 
-    const admins = allUsers.filter((u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'));
-    for (const admin of admins) {
-      tx.addNotification({
-        userId: admin.id,
-        title: `New sign-up awaiting approval: ${newUser.fullName}`,
-        message: `${newUser.fullName} (${newUser.email}) registered. Approve in Admin Settings once their email is verified.`,
-        emailPreviewNote: `Email would be sent to ${admin.email}`,
-        entityType: 'USER',
-        entityId: newUser.id,
-      });
+    const finalUser = await tryPromoteBootstrapAdminInTx(tx, newUser, bootstrapEmail);
+
+    if (finalUser.status === 'PENDING_APPROVAL') {
+      const admins = allUsers.filter((u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'));
+      for (const admin of admins) {
+        tx.addNotification({
+          userId: admin.id,
+          title: `New sign-up awaiting approval: ${newUser.fullName}`,
+          message: `${newUser.fullName} (${newUser.email}) registered. Approve in Admin Settings once their email is verified.`,
+          emailPreviewNote: `Email would be sent to ${admin.email}`,
+          entityType: 'USER',
+          entityId: newUser.id,
+        });
+      }
     }
 
-    return newUser;
+    return finalUser;
   });
 }
 
@@ -1981,4 +2069,190 @@ export async function adminSaveCategoryGLMappingServer(
     tx.setCategoryGLMapping(mapping);
     return mapping;
   });
+}
+
+export interface DemoPurgeCounts {
+  users: number;
+  claims: number;
+  paymentVouchers: number;
+  notifications: number;
+  auditLogs: number;
+  receiptFiles: number;
+}
+
+const DEMO_SHORT_ID_RE = /^(clm|pv|ntf|aud|ah)-(\d{1,6}|demo|seed|test)($|-)/i;
+const PROTECTED_AUDIT_ACTIONS = new Set([
+  'REFERENCE_DATA_INITIALISED',
+  'BOOTSTRAP_ADMIN_CREATED',
+  'DEMO_DATA_PURGED',
+]);
+
+async function buildDemoPurgePlan(repo: ClaimsRepository, storage: StorageService) {
+  const [users, claims, pvs, notifications, auditLogs, attachmentRecords, storageReceiptFiles] =
+    await Promise.all([
+      repo.getAllUsers(),
+      repo.getAllClaims(),
+      repo.getAllPaymentVouchers(),
+      repo.getAllNotifications(),
+      repo.getAllAuditLogs(),
+      repo.getAllAttachmentRecords(),
+      storage.listFiles('receipts/'),
+    ]);
+
+  const demoUserIds = new Set(users.filter((u) => u.id.startsWith('usr-')).map((u) => u.id));
+
+  const demoClaimIds = new Set(
+    claims
+      .filter(
+        (c) =>
+          c.id.startsWith('clm-') &&
+          (demoUserIds.has(c.employeeId) ||
+            c.employeeId.startsWith('usr-') ||
+            DEMO_SHORT_ID_RE.test(c.id)),
+      )
+      .map((c) => c.id),
+  );
+
+  const demoPvIds = new Set(
+    pvs
+      .filter(
+        (pv) =>
+          pv.id.startsWith('pv-') &&
+          (demoUserIds.has(pv.employeeId) ||
+            pv.employeeId.startsWith('usr-') ||
+            pv.claimIds.some((cid) => demoClaimIds.has(cid)) ||
+            DEMO_SHORT_ID_RE.test(pv.id)),
+      )
+      .map((pv) => pv.id),
+  );
+
+  const demoNotificationIds = notifications
+    .filter(
+      (n) =>
+        n.id.startsWith('ntf-') &&
+        (demoUserIds.has(n.userId) ||
+          n.userId.startsWith('usr-') ||
+          (n.entityId
+            ? demoUserIds.has(n.entityId) ||
+              demoClaimIds.has(n.entityId) ||
+              demoPvIds.has(n.entityId)
+            : false) ||
+          DEMO_SHORT_ID_RE.test(n.id)),
+    )
+    .map((n) => n.id);
+
+  const demoAuditLogIds = auditLogs
+    .filter((l) => {
+      if (l.id === 'aud-init' || PROTECTED_AUDIT_ACTIONS.has(l.action)) return false;
+      if (!l.id.startsWith('aud-') && !l.id.startsWith('ah-')) return false;
+      return (
+        demoUserIds.has(l.userId) ||
+        l.userId.startsWith('usr-') ||
+        demoUserIds.has(l.entityId) ||
+        demoClaimIds.has(l.entityId) ||
+        demoPvIds.has(l.entityId) ||
+        DEMO_SHORT_ID_RE.test(l.id)
+      );
+    })
+    .map((l) => l.id);
+
+  const demoAttachmentRecords = attachmentRecords.filter(
+    (rec) =>
+      demoClaimIds.has(rec.claimId) ||
+      demoUserIds.has(rec.uploadedByUserId) ||
+      rec.uploadedByUserId.startsWith('usr-'),
+  );
+
+  const receiptPathsSet = new Set<string>();
+  for (const c of claims) {
+    if (!demoClaimIds.has(c.id)) continue;
+    for (const line of c.lines) {
+      for (const att of line.attachments) {
+        if (att.storagePath && att.storagePath.startsWith('receipts/')) {
+          receiptPathsSet.add(att.storagePath);
+        }
+      }
+    }
+  }
+  for (const rec of demoAttachmentRecords) {
+    if (rec.storagePath && rec.storagePath.startsWith('receipts/')) {
+      receiptPathsSet.add(rec.storagePath);
+    }
+  }
+  for (const path of storageReceiptFiles) {
+    const parts = path.split('/');
+    // receipts/{companyId}/{claimId}/{lineId}/...
+    const pathClaimId = parts[2] || '';
+    if (demoClaimIds.has(pathClaimId) || DEMO_SHORT_ID_RE.test(pathClaimId)) {
+      receiptPathsSet.add(path);
+    }
+  }
+
+  const deletions: DemoDeletionBatch = {
+    userIds: Array.from(demoUserIds),
+    claimIds: Array.from(demoClaimIds),
+    pvIds: Array.from(demoPvIds),
+    notificationIds: demoNotificationIds,
+    auditLogIds: demoAuditLogIds,
+    attachmentIds: demoAttachmentRecords.map((r) => r.id),
+  };
+
+  const receiptPaths = Array.from(receiptPathsSet);
+  const counts: DemoPurgeCounts = {
+    users: deletions.userIds.length,
+    claims: deletions.claimIds.length,
+    paymentVouchers: deletions.pvIds.length,
+    notifications: deletions.notificationIds.length,
+    auditLogs: deletions.auditLogIds.length,
+    receiptFiles: receiptPaths.length,
+  };
+  const alreadyPurged = auditLogs.some((l) => l.action === 'DEMO_DATA_PURGED');
+
+  return { deletions, receiptPaths, counts, alreadyPurged };
+}
+
+export async function previewPurgeDemoDataServer(
+  repo: ClaimsRepository,
+  storage: StorageService,
+  actor: User,
+): Promise<{ counts: DemoPurgeCounts; alreadyPurged: boolean }> {
+  if (!canAccessAdmin(actor)) {
+    throw new HttpError(403, 'Administrator access is required.');
+  }
+  const plan = await buildDemoPurgePlan(repo, storage);
+  return { counts: plan.counts, alreadyPurged: plan.alreadyPurged };
+}
+
+export async function purgeDemoDataServer(
+  repo: ClaimsRepository,
+  storage: StorageService,
+  actor: User,
+  confirmationText: string,
+): Promise<{ deleted: DemoPurgeCounts; alreadyPurged: boolean }> {
+  if (!canAccessAdmin(actor)) {
+    throw new HttpError(403, 'Administrator access is required.');
+  }
+  if (confirmationText.trim() !== 'DELETE DEMO DATA') {
+    throw new HttpError(
+      400,
+      'Confirmation text mismatch. Please type DELETE DEMO DATA exactly to confirm.',
+    );
+  }
+
+  const plan = await buildDemoPurgePlan(repo, storage);
+  for (const path of plan.receiptPaths) {
+    await storage.deleteFile(path);
+  }
+
+  await repo.deleteDocuments(plan.deletions, {
+    userId: actor.id,
+    userName: actor.fullName,
+    action: 'DEMO_DATA_PURGED',
+    entityType: 'SETTINGS',
+    entityId: 'app',
+    after: plan.counts,
+    comment: `Purged leftover demo records (${plan.counts.users} users, ${plan.counts.claims} claims, ${plan.counts.paymentVouchers} PVs, ${plan.counts.notifications} notifications, ${plan.counts.auditLogs} audit logs, ${plan.counts.receiptFiles} receipt files).`,
+  });
+
+  return { deleted: plan.counts, alreadyPurged: true };
 }
