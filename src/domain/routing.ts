@@ -74,7 +74,7 @@ export function computeApprovalRoute(params: {
       state: 'SKIPPED',
       skipReason: 'No active HOD assigned to department',
     });
-  } else if (hodUser.id === claimant.id || claimant.roles.includes('GROUP_CFO')) {
+  } else if (hodUser.id === claimant.id) {
     steps.push({
       stepIndex: idx++,
       role: 'HOD',
@@ -82,10 +82,7 @@ export function computeApprovalRoute(params: {
       assignedUserId: hodUser.id,
       assignedLabel: `${hodUser.fullName} (HOD)`,
       state: 'SKIPPED',
-      skipReason:
-        hodUser.id === claimant.id
-          ? 'Self-approval skipped (claimant is HOD)'
-          : 'Skipped for Group CFO claim',
+      skipReason: 'Self-approval skipped (claimant is HOD)',
     });
   } else {
     steps.push({
@@ -110,7 +107,7 @@ export function computeApprovalRoute(params: {
         state: 'SKIPPED',
         skipReason: 'No active Company Head assigned',
       });
-    } else if (companyHeadUser.id === claimant.id || claimant.roles.includes('GROUP_CFO')) {
+    } else if (companyHeadUser.id === claimant.id) {
       steps.push({
         stepIndex: idx++,
         role: 'COMPANY_HEAD',
@@ -118,10 +115,7 @@ export function computeApprovalRoute(params: {
         assignedUserId: companyHeadUser.id,
         assignedLabel: `${companyHeadUser.fullName} (Company Head)`,
         state: 'SKIPPED',
-        skipReason:
-          companyHeadUser.id === claimant.id
-            ? 'Self-approval skipped (claimant is Company Head)'
-            : 'Skipped for Group CFO claim',
+        skipReason: 'Self-approval skipped (claimant is Company Head)',
       });
     } else {
       steps.push({
