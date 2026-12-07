@@ -1,11 +1,11 @@
-import { ringgitToWords } from '../src/domain/amountInWords';
+import { ringgitToWords } from '../src/domain/amountInWords.ts';
 import {
   computeApprovedTotal,
   validateClaimOverLimitDecisions,
   type LineAmountDecisionInput,
-} from '../src/domain/approvedAmounts';
-import { evaluateLineFlags, recomputeClaimTotals } from '../src/domain/checks';
-import { formatRM, maskBankAccount, todayISO } from '../src/domain/formatters';
+} from '../src/domain/approvedAmounts.ts';
+import { evaluateLineFlags, recomputeClaimTotals } from '../src/domain/checks.ts';
+import { formatRM, maskBankAccount, todayISO } from '../src/domain/formatters.ts';
 import {
   canAccessAdmin,
   canActOnClaim,
@@ -18,14 +18,14 @@ import {
   filterVisibleClaims,
   filterVisiblePVs,
   hasRole,
-} from '../src/domain/permissions';
+} from '../src/domain/permissions.ts';
 import {
   advanceRouteOnApprove,
   computeApprovalRoute,
   getCurrentActiveStep,
   getInitialStatusFromRoute,
   resetRouteForResubmission,
-} from '../src/domain/routing';
+} from '../src/domain/routing.ts';
 import type {
   AmountDecision,
   AppSettings,
@@ -39,14 +39,14 @@ import type {
   PortalDatabase,
   Role,
   User,
-} from '../src/types';
+} from '../src/types/index.ts';
 import {
   makeServerUid,
   type AuthAdminService,
   type ClaimsRepository,
   type DecodedAuthUser,
   type RepoTransaction,
-} from './repository';
+} from './repository.ts';
 
 export class HttpError extends Error {
   status: number;

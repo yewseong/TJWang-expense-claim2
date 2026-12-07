@@ -1,5 +1,5 @@
-import type { Claim, PaymentVoucher, User } from '../types';
-import { getCurrentActiveStep } from './routing';
+import type { Claim, PaymentVoucher, User } from '../types/index.ts';
+import { getCurrentActiveStep } from './routing.ts';
 
 export type ReportScope =
   | 'MY_CLAIMS'

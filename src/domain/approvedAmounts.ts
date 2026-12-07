@@ -3,7 +3,7 @@ import type {
   Category,
   Claim,
   ClaimLine,
-} from '../types';
+} from '../types/index.ts';
 
 export interface LineAmountDecisionInput {
   option: AmountDecisionOption;

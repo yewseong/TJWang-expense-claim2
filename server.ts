@@ -2,8 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createProductionDependencies, createServerApp } from './server/app';
-import { getFirebaseServerStatus } from './server/firebaseAdmin';
+import { createProductionDependencies, createServerApp } from './server/app.ts';
+import { getFirebaseServerStatus } from './server/firebaseAdmin.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

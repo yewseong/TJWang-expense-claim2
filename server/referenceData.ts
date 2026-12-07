@@ -6,7 +6,7 @@ import type {
   Company,
   Department,
   GLAccount,
-} from '../src/types';
+} from '../src/types/index.ts';
 
 export const DEFAULT_GL_TEMPLATE: Array<{ code: string; name: string; catId: string }> = [
   { code: '6100', name: 'Travel – Mileage', catId: 'cat-mileage' },

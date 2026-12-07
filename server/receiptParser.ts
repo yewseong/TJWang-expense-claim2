@@ -1,6 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import type { AIExtractedData } from '../src/types';
-import { HttpError } from './workflow';
+import type { AIExtractedData } from '../src/types/index.ts';
+import { HttpError } from './workflow.ts';
 
 export const RECEIPT_MODEL =
   process.env.GEMINI_RECEIPT_MODEL?.trim() || 'gemini-4-hydrogen';

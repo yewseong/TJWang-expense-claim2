@@ -1,4 +1,4 @@
-import type { Claim, PaymentVoucher } from '../types';
+import type { Claim, PaymentVoucher } from '../types/index.ts';
 
 /**
  * Pure PV and Claim numbering generators.

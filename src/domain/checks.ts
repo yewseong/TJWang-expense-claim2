@@ -1,5 +1,5 @@
-import type { AppSettings, Category, Claim, ClaimLine, LineFlag } from '../types';
-import { formatDateDMY, formatRM } from './formatters';
+import type { AppSettings, Category, Claim, ClaimLine, LineFlag } from '../types/index.ts';
+import { formatDateDMY, formatRM } from './formatters.ts';
 
 function normalizeStr(s: string | null | undefined): string {
   return (s || '').trim().toLowerCase().replace(/\s+/g, ' ');

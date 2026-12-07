@@ -1,8 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer, { MulterError } from 'multer';
-import type { Attachment, StoredAttachmentRecord, User } from '../src/types';
-import { canAccessAdmin, canEditClaim, canViewClaim } from '../src/domain/permissions';
-import { getFirebaseServerStatus } from './firebaseAdmin';
+import type { Attachment, StoredAttachmentRecord, User } from '../src/types/index.ts';
+import { canAccessAdmin, canEditClaim, canViewClaim } from '../src/domain/permissions.ts';
+import { getFirebaseServerStatus } from './firebaseAdmin.ts';
 import {
   FirestoreAuthAdminService,
   FirestoreRepository,
@@ -12,8 +12,8 @@ import {
   type ClaimsRepository,
   type DecodedAuthUser,
   type StorageService,
-} from './repository';
-import { parseReceiptBuffer } from './receiptParser';
+} from './repository.ts';
+import { parseReceiptBuffer } from './receiptParser.ts';
 import {
   adminApproveOrRejectSignupServer,
   adminCreateGLAccountServer,
@@ -36,7 +36,7 @@ import {
   updateOwnBankDetailsServer,
   verifyBankDetailsServer,
   withdrawClaimServer,
-} from './workflow';
+} from './workflow.ts';
 
 export interface ApiDependencies {
   repo: ClaimsRepository;
@@ -741,6 +741,23 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
         categories: req.body?.categories || [],
       });
       res.json(result);
+    }),
+  );
+
+  router.put(
+    '/admin/categories',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const currentSettings = await deps.repo.getSettings();
+      const result = await adminSaveSettingsAndCategoriesServer(deps.repo, req.actor!, {
+        settings: currentSettings,
+        categories: Array.isArray(req.body?.categories)
+          ? req.body.categories
+          : Array.isArray(req.body)
+            ? req.body
+            : [],
+      });
+      res.json({ categories: result.categories });
     }),
   );
 

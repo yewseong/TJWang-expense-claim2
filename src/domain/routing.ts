@@ -5,7 +5,7 @@ import type {
   ClaimStatus,
   Department,
   User,
-} from '../types';
+} from '../types/index.ts';
 
 /**
  * Pure approval routing engine.

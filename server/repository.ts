@@ -12,9 +12,9 @@ import type {
   PaymentVoucher,
   StoredAttachmentRecord,
   User,
-} from '../src/types';
-import { getAdminAuth, getAdminBucket, getAdminFirestore } from './firebaseAdmin';
-import { buildReferenceData } from './referenceData';
+} from '../src/types/index.ts';
+import { getAdminAuth, getAdminBucket, getAdminFirestore } from './firebaseAdmin.ts';
+import { buildReferenceData } from './referenceData.ts';
 
 export function makeServerUid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
