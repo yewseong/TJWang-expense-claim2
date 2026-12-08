@@ -54,7 +54,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Wang Group Staff Claims Portal listening on http://localhost:${PORT}`);
+    console.log(`TJ Wang listening on http://localhost:${PORT}`);
     // Run Firestore reference-data check in the background (15s timeout) so startup never blocks or crashes
     void runStartupSeedCheck(deps, 15_000);
   });

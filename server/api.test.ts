@@ -1417,9 +1417,62 @@ describe('server API integration', () => {
 
     // Verify process handler classification helper
     expect(isRecoverableGoogleAuthError(new Error('Could not load the default credentials'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('Unable to read the credential file specified by the GOOGLE_APPLICATION_CREDENTIALS'))).toBe(true);
     expect(isRecoverableGoogleAuthError(new Error('7 PERMISSION_DENIED'))).toBe(true);
-    expect(isRecoverableGoogleAuthError(new Error('Metadata server timeout'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('16 UNAUTHENTICATED'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('request to http://metadata.google.internal failed'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('MetadataLookupWarning: timeout'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('metadata field is invalid'))).toBe(false);
     expect(isRecoverableGoogleAuthError(new Error('TypeError: cannot read x of undefined'))).toBe(false);
+  });
+
+  it('classifies credential file errors before not-found and keeps code 5 / NOT_FOUND distinct', async () => {
+    const harness = await createTestHarness({
+      runtimeServiceAccount: 'sa-check@project.iam.gserviceaccount.com',
+    });
+
+    // 1. "The file at /x.json does not exist" credential error -> 503 with CREDENTIALS_ERROR_MESSAGE (not Firestore not-found)
+    harness.repo.getAllCompanies = async () => {
+      throw new Error('The file at /x.json does not exist');
+    };
+    const credFileErr = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(credFileErr.status).toBe(503);
+    expect(credFileErr.data.error).toBe(CREDENTIALS_ERROR_MESSAGE);
+    expect(credFileErr.data.error).not.toContain('Firestore database not found');
+
+    const healthAfterCredErr = await apiJson<{
+      databaseReachable: boolean | null;
+      error: string | null;
+    }>(harness.baseUrl, '/api/health');
+    expect(healthAfterCredErr.status).toBe(200);
+    expect(healthAfterCredErr.data.databaseReachable).toBe(false);
+    expect(healthAfterCredErr.data.error).toBe(CREDENTIALS_ERROR_MESSAGE);
+
+    // 2. Code 5 / NOT_FOUND error -> Firestore-not-found message
+    harness.repo.getAllCompanies = async () => {
+      const err = new Error('5 NOT_FOUND: The database (default) does not exist for project demo') as Error & {
+        code?: number;
+      };
+      err.code = 5;
+      throw err;
+    };
+    const notFoundErr = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(notFoundErr.status).toBe(503);
+    expect(notFoundErr.data.error).toContain('Firestore database not found');
+    expect(notFoundErr.data.error).toContain('Native mode Firestore database');
+
+    // 3. PERMISSION_DENIED error -> service-account roles message
+    harness.repo.getAllCompanies = async () => {
+      const err = new Error('PERMISSION_DENIED: Caller lacks datastore permission') as Error & {
+        code?: number;
+      };
+      err.code = 7;
+      throw err;
+    };
+    const permErr = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(permErr.status).toBe(503);
+    expect(permErr.data.error).toContain('sa-check@project.iam.gserviceaccount.com');
+    expect(permErr.data.error).toContain('roles/datastore.user');
   });
 });
 

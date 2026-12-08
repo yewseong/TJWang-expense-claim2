@@ -42,18 +42,21 @@ export function InstallAppBanner() {
   return (
     <div
       role="region"
-      aria-label="Install WG Claims"
+      aria-label="Install TJ Wang"
       className="no-print rounded-lg border border-teal-200 bg-white px-4 py-3 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-teal-900 text-white font-mono text-xs font-semibold">
-            WG
-          </div>
+          <img
+            src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
+            alt="TJ Wang"
+            referrerPolicy="no-referrer"
+            className="h-8 w-auto object-contain shrink-0"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
               <Smartphone className="h-4 w-4 shrink-0 text-teal-800" />
-              <span>Install WG Claims on your phone for the best experience</span>
+              <span>Install TJ Wang on your phone for the best experience</span>
             </div>
             {isIOS ? (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-600">

@@ -292,7 +292,7 @@ export default function App() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
           <Loader2 className="h-5 w-5 animate-spin text-teal-800" />
-          <span>Connecting to Wang Group Staff Claims Portal...</span>
+          <span>Connecting to TJ Wang...</span>
         </div>
       </div>
     );

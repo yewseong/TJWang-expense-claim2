@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Wang Group Staff Claims",
-  "short_name": "WG Claims",
-  "description": "Staff out-of-pocket expense claims, AI receipt scanning, multi-tier approval routing, and Payment Voucher portal for Wang Group.",
+  "name": "TJ Wang",
+  "short_name": "TJ Wang",
+  "description": "Staff out-of-pocket expense claims, AI receipt scanning, multi-tier approval routing, and Payment Voucher portal for TJ Wang.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

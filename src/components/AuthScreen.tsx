@@ -398,12 +398,15 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
       <header className="border-b border-slate-200 bg-white px-4 sm:px-8 py-4">
         <div className="mx-auto max-w-5xl flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded bg-teal-900 text-white flex items-center justify-center font-mono text-sm font-semibold">
-              WG
-            </div>
+            <img
+              src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
+              alt="TJ Wang"
+              referrerPolicy="no-referrer"
+              className="h-10 sm:h-11 w-auto object-contain shrink-0"
+            />
             <div>
               <div className="text-base font-bold text-slate-900 tracking-tight">
-                Wang Group Staff Claims Portal
+                TJ Wang
               </div>
               <div className="text-xs text-slate-500">
                 Out-of-Pocket Expense Claims &amp; Payment Vouchers · Johor Bahru
@@ -473,7 +476,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               <h1 className="text-xl font-bold text-slate-900">Sign in to Portal</h1>
             </div>
             <p className="text-sm text-slate-600 mb-6">
-              Sign in with your verified Wang Group work email and password.
+              Sign in with your verified TJ Wang work email and password.
             </p>
 
             <form onSubmit={handleLoginSubmit} className="space-y-4">

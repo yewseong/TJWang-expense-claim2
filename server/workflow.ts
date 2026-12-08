@@ -1733,7 +1733,7 @@ export async function adminApproveOrRejectSignupServer(
     if (approve) {
       tx.addNotification({
         userId: u.id,
-        title: 'Your Wang Group Claims account has been approved',
+        title: 'Your TJ Wang Claims account has been approved',
         message: 'You can now sign in and submit out-of-pocket expense claims.',
         emailPreviewNote: `Email would be sent to ${u.email}`,
         entityType: 'USER',

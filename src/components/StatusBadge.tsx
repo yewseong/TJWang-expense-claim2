@@ -132,7 +132,7 @@ export function CompanyLogo({
     return (
       <img
         src={resolvedSrc}
-        alt={`${company?.name || 'Wang Group'} logo`}
+        alt={`${company?.name || 'TJ Wang'} logo`}
         referrerPolicy="no-referrer"
         style={{ width: size, height: size }}
         className="object-contain rounded border border-slate-200 bg-white p-1 shrink-0"
@@ -140,12 +140,12 @@ export function CompanyLogo({
     );
   }
 
-  const prefix = (company?.pvPrefix || 'WG').slice(0, 3).toUpperCase();
+  const prefix = (company?.pvPrefix || 'TJW').slice(0, 3).toUpperCase();
   return (
     <div
       style={{ width: size, height: size }}
       className="rounded border border-teal-900 bg-teal-900 text-white flex items-center justify-center font-mono font-semibold tracking-tight shrink-0 select-none"
-      aria-label={`${company?.name || 'Wang Group'} monogram`}
+      aria-label={`${company?.name || 'TJ Wang'} monogram`}
     >
       <span style={{ fontSize: Math.max(11, Math.round(size * 0.3)) }}>{prefix}</span>
     </div>

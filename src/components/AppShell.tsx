@@ -157,15 +157,17 @@ export function AppShell({
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
-          <div className="h-8 w-8 rounded bg-teal-900 text-white flex items-center justify-center font-mono text-xs font-semibold shrink-0">
-            WG
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-bold text-slate-900 truncate">
-              Wang Group Portal
-            </div>
-            <div className="text-[11px] text-slate-500 truncate">Staff Claims</div>
+        <div className="flex flex-col justify-center gap-1 border-b border-slate-200 px-5 py-3.5">
+          <img
+            src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
+            alt="TJ Wang"
+            referrerPolicy="no-referrer"
+            className="h-9 w-auto self-start object-contain"
+          />
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="font-bold text-slate-900">TJ Wang</span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-500">Staff Claims</span>
           </div>
         </div>
 
@@ -231,9 +233,17 @@ export function AppShell({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-              <span className="text-sm font-bold text-slate-900">
-                Wang Group Claims Portal
-              </span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
+                  alt="TJ Wang"
+                  referrerPolicy="no-referrer"
+                  className="h-7 w-auto object-contain shrink-0"
+                />
+                <span className="text-sm font-bold text-slate-900 truncate">
+                  TJ Wang
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -308,7 +318,7 @@ export function AppShell({
             </button>
             <div className="min-w-0">
               <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                {company?.name || 'Wang Group'}
+                {company?.name || 'TJ Wang'}
               </div>
             </div>
           </div>

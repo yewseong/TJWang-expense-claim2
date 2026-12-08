@@ -303,7 +303,7 @@ export function FinanceCheckView({
       <div>
         <h1 className="text-2xl font-bold text-slate-900">CFO Office Workspace</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Finance verification, GL coding, payment processing, Payment Vouchers, and bank detail verification across all Wang Group companies.
+          Finance verification, GL coding, payment processing, Payment Vouchers, and bank detail verification across all TJ Wang companies.
         </p>
       </div>
 

@@ -7,13 +7,13 @@ function formatErrorMessage(err: unknown): string {
 
 export function isRecoverableGoogleAuthError(err: unknown): boolean {
   const msg = formatErrorMessage(err);
-  const lower = msg.toLowerCase();
   return (
-    lower.includes('default credentials') ||
     msg.includes('Could not load the default credentials') ||
-    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('Unable to read the credential file') ||
     msg.includes('UNAUTHENTICATED') ||
-    lower.includes('metadata')
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('metadata.google.internal') ||
+    msg.includes('MetadataLookupWarning')
   );
 }
 

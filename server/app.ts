@@ -58,19 +58,27 @@ export function createRuntimeHealthState(): RuntimeHealthState {
 export const CREDENTIALS_ERROR_MESSAGE =
   'Google Cloud Application Default Credentials are missing or unauthorized for this project. If you are in the AI Studio preview, test on the deployed Cloud Run URL. On Cloud Run, check the service account has the roles Cloud Datastore User, Storage Object Admin and Firebase Authentication Admin.';
 
+function isGoogleCredentialProblem(err: unknown): boolean {
+  const code = (err as { code?: number | string })?.code;
+  const message = String((err as Error)?.message || '');
+  return (
+    code === 16 ||
+    message.includes('UNAUTHENTICATED') ||
+    message.includes('Could not load the default credentials') ||
+    message.includes('Unable to read the credential file specified by the GOOGLE_APPLICATION_CREDENTIALS') ||
+    /the file at .+ does not exist/i.test(message)
+  );
+}
+
 function isCredentialFailure(err: unknown): boolean {
   const code = (err as { code?: number | string })?.code;
   const message = String((err as Error)?.message || '');
   const lowerMsg = message.toLowerCase();
   return (
-    code === 16 ||
+    isGoogleCredentialProblem(err) ||
     code === 7 ||
-    message.includes('UNAUTHENTICATED') ||
     message.includes('PERMISSION_DENIED') ||
     message.includes('Missing or insufficient permissions') ||
-    lowerMsg.includes('default credentials') ||
-    lowerMsg.includes('could not load the default credentials') ||
-    lowerMsg.includes('does not have') ||
     lowerMsg.includes('permission denied')
   );
 }
@@ -177,7 +185,7 @@ export async function runStartupSeedCheck(
     healthState.lastCredentialError = null;
     healthState.needsStartupSeedRetry = false;
     if (seeded) {
-      console.log('[startup] Seeded initial Wang Group reference data in Firestore.');
+      console.log('[startup] Seeded initial TJ Wang reference data in Firestore.');
     }
   } catch (err: unknown) {
     const message = (err as Error)?.message || String(err);
@@ -1133,17 +1141,14 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
       code === 403 ||
       message.includes('PERMISSION_DENIED') ||
       message.includes('Missing or insufficient permissions') ||
-      lowerMsg.includes('does not have') ||
-      lowerMsg.includes('permission denied');
+      lowerMsg.includes('permission denied') ||
+      (isStorage && lowerMsg.includes('does not have'));
     const isNotFound =
-      code === 5 || message.includes('NOT_FOUND') || message.includes('does not exist');
-    const isUnauthenticated =
-      code === 16 ||
-      message.includes('UNAUTHENTICATED') ||
-      message.includes('Could not load the default credentials') ||
-      lowerMsg.includes('default credentials');
+      code === 5 ||
+      message.includes('NOT_FOUND') ||
+      message.includes('The database (default) does not exist');
 
-    if (isUnauthenticated) {
+    if (isGoogleCredentialProblem(err)) {
       healthState.databaseReachable = false;
       healthState.lastCredentialError = {
         message: CREDENTIALS_ERROR_MESSAGE,
