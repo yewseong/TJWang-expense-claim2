@@ -116,18 +116,18 @@ export function OverLimitDecisionPanel({
     (value?.option === 'CUSTOM' &&
       (typeof value.customAmount !== 'number' || value.customAmount < line.amount));
 
-  const baseText = largeText ? 'text-base' : 'text-xs';
-  const headingText = largeText ? 'text-lg' : 'text-xs';
+  const baseText = largeText ? 'text-[16px] leading-[24px]' : 'text-[13px] leading-[19px]';
+  const headingText = largeText ? 'text-[18px]' : 'text-[14px]';
 
   return (
     <div className="space-y-3">
       {/* Over-limit comparison banner */}
       {isOverLimit && limitRM !== null && (
         <div
-          className={`rounded-md border border-amber-300 bg-amber-50 px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-amber-950 ${baseText}`}
+          className={`rounded-[12px] bg-warning-tint px-4 py-3 flex flex-wrap items-center gap-2 text-warning ${baseText}`}
         >
-          <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
-          <span className="font-semibold">
+          <AlertTriangle className="h-4 w-4 text-warning shrink-0" strokeWidth={1.75} />
+          <span className="font-semibold tabular-nums">
             Claimed {formatRM(line.amount)} | Category limit {formatRM(limitRM)} | Over by{' '}
             {formatRM(overBy)}
           </span>
@@ -137,21 +137,21 @@ export function OverLimitDecisionPanel({
       {/* Outcome / previous decision summary visible to everyone */}
       {(decisions.length > 0 || hasApprovedDifference) && (
         <div
-          className={`rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 space-y-1.5 ${baseText}`}
+          className={`rounded-[12px] bg-canvas px-4 py-3 space-y-1.5 ${baseText}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-label tabular-nums">
               Claimed {formatRM(line.amount)} → Approved {formatRM(effectiveApproved)}
             </span>
             {latestDecision && (
-              <span className="text-slate-600">
+              <span className="text-label-secondary">
                 Latest: {stepRoleLabel(latestDecision.stepRole)} {latestDecision.userName} (
                 {decisionOptionLabel(latestDecision.option)})
               </span>
             )}
           </div>
           {decisions.length > 0 && (
-            <ul className="space-y-1 text-slate-700 border-t border-slate-200 pt-1.5">
+            <ul className="space-y-1 text-label-secondary border-t border-separator/60 pt-2">
               {decisions.map((d) => (
                 <li key={d.id} className="leading-snug">
                   {formatDecisionHistoryLine(d)}
@@ -164,20 +164,20 @@ export function OverLimitDecisionPanel({
 
       {/* Interactive 4-option decision control for the acting approver on over-limit lines */}
       {canAct && isOverLimit && limitRM !== null && onChange && (
-        <div className="rounded-md border-2 border-amber-400 bg-amber-50/50 p-3.5 space-y-3">
-          <div className={`font-bold text-slate-900 flex items-center justify-between gap-2 ${headingText}`}>
+        <div className="rounded-[14px] border border-separator bg-warning-tint/40 p-4 space-y-3">
+          <div className={`font-semibold text-label flex items-center justify-between gap-2 ${headingText}`}>
             <span>Over-limit amount decision required</span>
             {validation?.valid && (
-              <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
-                <CheckCircle2 className="h-4 w-4" />
+              <span className="inline-flex items-center gap-1 text-success font-semibold tabular-nums">
+                <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                 {formatRM(validation.approvedAmount)}
               </span>
             )}
           </div>
 
-          <div className={`space-y-2 ${baseText}`}>
+          <div className={`space-y-2.5 ${baseText}`}>
             {/* (a) Approve limit amount */}
-            <label className="flex items-center gap-2.5 cursor-pointer text-slate-900">
+            <label className="flex items-center gap-2.5 cursor-pointer text-label">
               <input
                 type="radio"
                 name={`decision-${line.id}`}
@@ -188,15 +188,15 @@ export function OverLimitDecisionPanel({
                     reason: value?.reason || '',
                   })
                 }
-                className="h-4 w-4 border-slate-400 text-teal-900"
+                className="h-4 w-4 accent-accent"
               />
               <span>
-                Approve limit amount — <strong className="font-mono">{formatRM(limitRM)}</strong>
+                Approve limit amount — <strong className="tabular-nums">{formatRM(limitRM)}</strong>
               </span>
             </label>
 
             {/* (b) Approve full receipt amount */}
-            <label className="flex items-center gap-2.5 cursor-pointer text-slate-900">
+            <label className="flex items-center gap-2.5 cursor-pointer text-label">
               <input
                 type="radio"
                 name={`decision-${line.id}`}
@@ -207,17 +207,17 @@ export function OverLimitDecisionPanel({
                     reason: value?.reason || '',
                   })
                 }
-                className="h-4 w-4 border-slate-400 text-teal-900"
+                className="h-4 w-4 accent-accent"
               />
               <span>
                 Approve full receipt amount —{' '}
-                <strong className="font-mono">{formatRM(line.amount)}</strong>
+                <strong className="tabular-nums">{formatRM(line.amount)}</strong>
               </span>
             </label>
 
             {/* (c) Approve another amount */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <label className="flex items-center gap-2.5 cursor-pointer text-slate-900">
+              <label className="flex items-center gap-2.5 cursor-pointer text-label">
                 <input
                   type="radio"
                   name={`decision-${line.id}`}
@@ -232,7 +232,7 @@ export function OverLimitDecisionPanel({
                       reason: value?.reason || '',
                     })
                   }
-                  className="h-4 w-4 border-slate-400 text-teal-900"
+                  className="h-4 w-4 accent-accent"
                 />
                 <span>Approve another amount (RM, max {formatRM(line.amount)})</span>
               </label>
@@ -251,13 +251,13 @@ export function OverLimitDecisionPanel({
                     })
                   }
                   aria-label={`Custom approved amount for ${line.merchant}`}
-                  className="w-32 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-slate-900"
+                  className="apple-input !w-36 !h-10 tabular-nums"
                 />
               )}
             </div>
 
             {/* (d) Disallow this line */}
-            <label className="flex items-center gap-2.5 cursor-pointer text-red-900">
+            <label className="flex items-center gap-2.5 cursor-pointer text-danger">
               <input
                 type="radio"
                 name={`decision-${line.id}`}
@@ -268,7 +268,7 @@ export function OverLimitDecisionPanel({
                     reason: value?.reason || '',
                   })
                 }
-                className="h-4 w-4 border-slate-400 text-red-700"
+                className="h-4 w-4 accent-danger"
               />
               <span>Disallow this line (RM 0.00)</span>
             </label>
@@ -277,8 +277,8 @@ export function OverLimitDecisionPanel({
           {/* Reason text box */}
           {value?.option && (
             <div className="pt-1">
-              <label className={`block font-medium text-slate-800 mb-1 ${baseText}`}>
-                Reason {isReasonRequired ? <span className="text-red-700">*</span> : '(optional)'}
+              <label className={`block font-medium text-label mb-1.5 ${baseText}`}>
+                Reason {isReasonRequired ? <span className="text-danger">*</span> : '(optional)'}
               </label>
               <input
                 type="text"
@@ -294,14 +294,14 @@ export function OverLimitDecisionPanel({
                     ? 'Enter reason for this decision (required)...'
                     : 'Optional note for the employee and next approver...'
                 }
-                className={`w-full rounded-md border bg-white px-3 py-2 text-slate-900 ${
+                className={`apple-input ${
                   validation && !validation.valid
-                    ? 'border-red-400'
-                    : 'border-slate-300'
+                    ? '!border-danger'
+                    : ''
                 } ${baseText}`}
               />
               {validation && !validation.valid && (
-                <p className="mt-1 text-xs font-medium text-red-700">{validation.error}</p>
+                <p className="mt-1.5 text-[12px] font-medium text-danger">{validation.error}</p>
               )}
             </div>
           )}

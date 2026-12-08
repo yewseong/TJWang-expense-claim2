@@ -73,41 +73,41 @@ export function ProfileBankView({
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-[680px] mx-auto space-y-6 md:space-y-8 pb-12">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Profile &amp; Bank Details</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="type-large-title text-label">Profile &amp; Bank Details</h1>
+        <p className="mt-1.5 type-callout">
           Your employment details and reimbursement bank account. Any bank change requires CFO Office verification.
         </p>
       </div>
 
       {/* Staff Summary */}
-      <div className="rounded-lg border border-slate-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-slate-900 mb-4">Staff Information</h2>
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+      <div className="apple-card p-5 md:p-6">
+        <h2 className="type-headline text-label mb-4">Staff Information</h2>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[14px]">
           <div>
-            <dt className="text-xs text-slate-500">Full Name</dt>
-            <dd className="font-semibold text-slate-900 mt-0.5">{currentUser.fullName}</dd>
+            <dt className="type-caption text-label-secondary">Full Name</dt>
+            <dd className="font-semibold text-label mt-0.5">{currentUser.fullName}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Work Email</dt>
-            <dd className="font-mono text-slate-800 mt-0.5 break-all">{currentUser.email}</dd>
+            <dt className="type-caption text-label-secondary">Work Email</dt>
+            <dd className="text-label mt-0.5 break-all">{currentUser.email}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">IC / Staff No.</dt>
-            <dd className="font-mono text-slate-800 mt-0.5">{currentUser.icOrStaffNo}</dd>
+            <dt className="type-caption text-label-secondary">IC / Staff No.</dt>
+            <dd className="font-mono text-label mt-0.5">{currentUser.icOrStaffNo}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Mobile</dt>
-            <dd className="font-mono text-slate-800 mt-0.5">{currentUser.mobile}</dd>
+            <dt className="type-caption text-label-secondary">Mobile</dt>
+            <dd className="text-label tabular-nums mt-0.5">{currentUser.mobile}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Company</dt>
-            <dd className="font-medium text-slate-900 mt-0.5">{company?.name}</dd>
+            <dt className="type-caption text-label-secondary">Company</dt>
+            <dd className="font-medium text-label mt-0.5">{company?.name}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Department &amp; Roles</dt>
-            <dd className="text-slate-900 mt-0.5">
+            <dt className="type-caption text-label-secondary">Department &amp; Roles</dt>
+            <dd className="text-label mt-0.5">
               {dept?.name} · {currentUser.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
             </dd>
           </div>
@@ -115,38 +115,38 @@ export function ProfileBankView({
       </div>
 
       {/* Bank Details */}
-      <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-5">
+      <div className="apple-card p-5 md:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-teal-800" />
-            <h2 className="text-base font-semibold text-slate-900">
+            <ShieldCheck className="h-5 w-5 text-accent" strokeWidth={1.75} />
+            <h2 className="type-headline text-label">
               Reimbursement Bank Account
             </h2>
           </div>
 
           {currentUser.bankDetailsStatus === 'VERIFIED' ? (
-            <span className="inline-flex items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-tint px-3 py-1 text-[13px] font-medium text-success">
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               Verified
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
-              <Clock className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-tint px-3 py-1 text-[13px] font-medium text-warning">
+              <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
               Pending CFO Office Verification
             </span>
           )}
         </div>
 
-        <div className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">
-          <div className="text-xs font-medium text-slate-500 mb-1">
+        <div className="rounded-[12px] bg-canvas p-4 text-[14px]">
+          <div className="type-caption text-label-secondary mb-1">
             Current Verified Account (Used on Payment Vouchers)
           </div>
-          <div className="font-medium text-slate-900">
+          <div className="font-medium text-label">
             {currentUser.bankName} · {currentUser.bankAccountHolder} ·{' '}
             <span className="font-mono">{maskBankAccount(currentUser.bankAccountNo)}</span>
           </div>
           {currentUser.pendingBankDetails && (
-            <div className="mt-3 border-t border-slate-200 pt-3 text-xs text-amber-900">
+            <div className="mt-3 border-t border-separator/60 pt-3 text-[13px] text-warning">
               <span className="font-semibold">Pending update requested on {formatDateTimeDMY(currentUser.pendingBankDetails.requestedAt)}:</span>{' '}
               {currentUser.pendingBankDetails.bankName} · {currentUser.pendingBankDetails.bankAccountHolder} ·{' '}
               <span className="font-mono">{maskBankAccount(currentUser.pendingBankDetails.bankAccountNo)}</span>
@@ -157,7 +157,7 @@ export function ProfileBankView({
         <form onSubmit={handleBankUpdate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-800 mb-1">
+              <label className="block text-[14px] font-medium text-label mb-1.5">
                 Bank Name
               </label>
               <input
@@ -165,11 +165,11 @@ export function ProfileBankView({
                 required
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                className="apple-input"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-800 mb-1">
+              <label className="block text-[14px] font-medium text-label mb-1.5">
                 Account Holder Name
               </label>
               <input
@@ -177,11 +177,11 @@ export function ProfileBankView({
                 required
                 value={bankAccountHolder}
                 onChange={(e) => setBankAccountHolder(e.target.value)}
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                className="apple-input"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-800 mb-1">
+              <label className="block text-[14px] font-medium text-label mb-1.5">
                 Account Number
               </label>
               <input
@@ -189,18 +189,18 @@ export function ProfileBankView({
                 required
                 value={bankAccountNo}
                 onChange={(e) => setBankAccountNo(e.target.value)}
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                className="apple-input font-mono"
               />
             </div>
           </div>
 
           {errorMsg && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+            <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[14px] text-danger">
               {errorMsg}
             </div>
           )}
           {savedMsg && (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            <div className="rounded-[12px] bg-success-tint px-4 py-3 text-[14px] text-success">
               {savedMsg}
             </div>
           )}
@@ -208,7 +208,7 @@ export function ProfileBankView({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+            className="apple-btn-primary"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Submit Bank Account Update

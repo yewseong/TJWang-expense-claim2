@@ -405,33 +405,35 @@ export function ReportsView({
   );
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 md:space-y-8 pb-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Reports &amp; Exports</h1>
-          <p className="mt-1 text-sm text-slate-600">
+        <div className="min-w-0">
+          <h1 className="type-large-title text-label">Reports &amp; Exports</h1>
+          <p className="mt-1.5 type-callout">
             Visibility is strictly enforced by your role ({permittedCompanies.map((c) => c.pvPrefix).join(', ')}).
           </p>
         </div>
         <button
           type="button"
           onClick={handleExportCurrentCsv}
-          className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+          className="apple-btn-primary shrink-0"
         >
-          <Download className="h-4 w-4" />
+          <Download className="h-4 w-4" strokeWidth={1.75} />
           Export CSV
         </button>
       </div>
 
       {/* Report Selector Tabs */}
-      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 rounded-[12px] bg-fill p-1 max-w-full overflow-x-auto no-scrollbar">
         {availableReports.map((r) => (
           <button
             key={r.id}
             type="button"
             onClick={() => setReport(r.id)}
-            className={`shrink-0 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
-              report === r.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            className={`shrink-0 rounded-[8px] px-4 py-2 text-[14px] transition-colors whitespace-nowrap ${
+              report === r.id
+                ? 'bg-surface text-label font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                : 'text-label-secondary hover:text-label'
             }`}
           >
             {r.label}
@@ -440,9 +442,9 @@ export function ReportsView({
       </div>
 
       {/* Shared Filter Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <div className="apple-card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Company</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Company</label>
           <select
             value={companyId}
             disabled={permittedCompanies.length === 1}
@@ -451,7 +453,7 @@ export function ReportsView({
               setDepartmentId('ALL');
               setEmployeeId('ALL');
             }}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-slate-100"
+            className="apple-input"
           >
             {permittedCompanies.length > 1 && <option value="ALL">All Companies</option>}
             {permittedCompanies.map((c) => (
@@ -463,11 +465,11 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Department</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Department</label>
           <select
             value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="apple-input"
           >
             <option value="ALL">All Departments</option>
             {visibleDepartments.map((d) => (
@@ -479,11 +481,11 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Employee</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Employee</label>
           <select
             value={employeeId}
             onChange={(e) => setEmployeeId(e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="apple-input"
           >
             <option value="ALL">All Employees</option>
             {visibleEmployees.map((u) => (
@@ -495,11 +497,11 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Category</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Category</label>
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="apple-input"
           >
             <option value="ALL">All Categories</option>
             {snapshot.categories.map((c) => (
@@ -511,11 +513,11 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">GL Account Code</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">GL Account Code</label>
           <select
             value={glCode}
             onChange={(e) => setGlCode(e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+            className="apple-input font-mono"
           >
             <option value="ALL">All GL Codes</option>
             {uniqueGlCodes.map(([code, name]) => (
@@ -527,11 +529,11 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Status</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Status</label>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as ClaimStatus | 'ALL')}
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="apple-input"
           >
             <option value="ALL">All Statuses</option>
             <option value="DRAFT">Draft</option>
@@ -547,49 +549,49 @@ export function ReportsView({
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Date From</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Date From</label>
           <input
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+            className="apple-input tabular-nums"
           />
         </div>
 
         <div>
-          <label className="block font-medium text-slate-600 mb-1">Date To</label>
+          <label className="block text-[13px] font-medium text-label mb-1.5">Date To</label>
           <input
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+            className="apple-input tabular-nums"
           />
         </div>
       </div>
 
       {/* REPORT 1: MY CLAIMS */}
       {report === 'MY_CLAIMS' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+        <div className="apple-card overflow-hidden">
+          <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+            <table className="w-full text-left text-[14px]">
+              <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-5 py-3">Claim No.</th>
-                  <th className="px-4 py-3">Title</th>
-                  <th className="px-4 py-3">Submitted</th>
-                  <th className="px-4 py-3 text-right">SST (RM)</th>
-                  <th className="px-4 py-3 text-right">Claimed (RM)</th>
-                  <th className="px-4 py-3 text-right">Approved (RM)</th>
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-6 py-3.5 font-medium">Claim No.</th>
+                  <th className="px-4 py-3.5 font-medium">Title</th>
+                  <th className="px-4 py-3.5 font-medium">Submitted</th>
+                  <th className="px-4 py-3.5 text-right font-medium">SST (RM)</th>
+                  <th className="px-4 py-3.5 text-right font-medium">Claimed (RM)</th>
+                  <th className="px-4 py-3.5 text-right font-medium">Approved (RM)</th>
+                  <th className="px-6 py-3.5 font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-separator/60">
                 {filteredClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-6 py-10 text-center text-label-secondary">
                       No matching claims found.
                     </td>
                   </tr>
@@ -601,27 +603,29 @@ export function ReportsView({
                       <tr
                         key={c.id}
                         onClick={() => onOpenClaim(c.id)}
-                        className="cursor-pointer hover:bg-slate-50"
+                        className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                       >
-                        <td className="px-5 py-3 font-mono text-xs font-semibold">{c.claimNo}</td>
-                        <td className="px-4 py-3 text-slate-800">{c.title}</td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums">
+                        <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                          {c.claimNo}
+                        </td>
+                        <td className="px-4 py-3 text-label">{c.title}</td>
+                        <td className="px-4 py-3 text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
                           {formatDateDMY(c.submittedAt || c.createdAt)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                        <td className="px-4 py-3 text-right text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
                           {formatRM(c.totalSst, false)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-700 tabular-nums">
+                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums whitespace-nowrap">
                           {formatRM(c.totalAmount)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                        <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
                           {c.status === 'REJECTED' ? (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-label-tertiary">—</span>
                           ) : (
                             formatRM(approvedAmt)
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-6 py-3 whitespace-nowrap">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <StatusBadge status={c.status} />
                             {isPartial && <PartiallyApprovedBadge />}
@@ -639,27 +643,27 @@ export function ReportsView({
 
       {/* REPORT 2: PENDING APPROVALS WITH DAYS WAITING */}
       {report === 'PENDING_APPROVALS' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+        <div className="apple-card overflow-hidden">
+          <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+            <table className="w-full text-left text-[14px]">
+              <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-5 py-3">Claim No.</th>
-                  <th className="px-4 py-3">Company / Dept</th>
-                  <th className="px-4 py-3">Employee</th>
-                  <th className="px-4 py-3">Current Stage</th>
-                  <th className="px-4 py-3 text-right">Days Waiting</th>
-                  <th className="px-4 py-3 text-right">Claimed (RM)</th>
-                  <th className="px-5 py-3 text-right">Approved (RM)</th>
+                  <th className="px-6 py-3.5 font-medium">Claim No.</th>
+                  <th className="px-4 py-3.5 font-medium">Company / Dept</th>
+                  <th className="px-4 py-3.5 font-medium">Employee</th>
+                  <th className="px-4 py-3.5 font-medium">Current Stage</th>
+                  <th className="px-4 py-3.5 text-right font-medium">Days Waiting</th>
+                  <th className="px-4 py-3.5 text-right font-medium">Claimed (RM)</th>
+                  <th className="px-6 py-3.5 text-right font-medium">Approved (RM)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-separator/60">
                 {pendingApprovalClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-6 py-10 text-center text-label-secondary">
                       No pending approval claims match your filters.
                     </td>
                   </tr>
@@ -673,16 +677,18 @@ export function ReportsView({
                       <tr
                         key={c.id}
                         onClick={() => onOpenClaim(c.id)}
-                        className="cursor-pointer hover:bg-slate-50"
+                        className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                       >
-                        <td className="px-5 py-3 font-mono text-xs font-semibold">{c.claimNo}</td>
-                        <td className="px-4 py-3 text-xs text-slate-700">
+                        <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                          {c.claimNo}
+                        </td>
+                        <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap">
                           {getCompanyPrefix(c.companyId)} · {getDeptName(c.departmentId)}
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-900">
+                        <td className="px-4 py-3 font-medium text-label whitespace-nowrap">
                           {getUserName(c.employeeId)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 whitespace-nowrap">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <StatusBadge status={c.status} />
                             {overLimitCount > 0 && <OverLimitQueueBadge count={overLimitCount} />}
@@ -690,20 +696,20 @@ export function ReportsView({
                           </div>
                         </td>
                         <td
-                          className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${
+                          className={`px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${
                             days >= snapshot.settings.escalationDays
-                              ? 'text-red-700'
+                              ? 'text-danger'
                               : days >= snapshot.settings.reminderDays
-                                ? 'text-amber-700'
-                                : 'text-slate-700'
+                                ? 'text-warning'
+                                : 'text-label-secondary'
                           }`}
                         >
                           {days}d
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-700 tabular-nums">
+                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums whitespace-nowrap">
                           {formatRM(c.totalAmount)}
                         </td>
-                        <td className="px-5 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                        <td className="px-6 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
                           {formatRM(approvedAmt)}
                         </td>
                       </tr>
@@ -719,30 +725,30 @@ export function ReportsView({
       {/* REPORT 3: CLAIMS BY DEPARTMENT / CATEGORY */}
       {report === 'CLAIMS_BREAKDOWN' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
+          <div className="apple-card overflow-hidden">
+            <div className="border-b border-separator/60 bg-canvas/50 px-6 py-4 text-[15px] font-semibold text-label">
               Claims by Company &amp; Department
             </div>
             {/* Mobile summary cards (<768px) */}
-            <div className="md:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-separator/60">
               {breakdownByDept.length === 0 ? (
-                <div className="px-5 py-8 text-center text-sm text-slate-500">
+                <div className="px-5 py-8 text-center text-[14px] text-label-secondary">
                   No claims data matches your filters yet.
                 </div>
               ) : (
                 breakdownByDept.map((row) => (
                   <div
                     key={row.label}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                    className="flex items-center justify-between gap-3 px-4 py-3.5 text-[14px]"
                   >
-                    <div className="min-w-0 flex-1 font-medium text-slate-900 break-words">
+                    <div className="min-w-0 flex-1 font-medium text-label break-words">
                       {row.label}
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                      <div className="font-semibold text-label tabular-nums">
                         {formatRM(row.total)}
                       </div>
-                      <div className="font-mono text-xs text-slate-500 tabular-nums">
+                      <div className="text-[12px] text-label-secondary tabular-nums">
                         {row.count} claim{row.count === 1 ? '' : 's'}
                       </div>
                     </div>
@@ -752,27 +758,27 @@ export function ReportsView({
             </div>
             {/* Desktop summary table (>=768px) */}
             <div className="hidden md:block">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-500">
+              <table className="w-full text-left text-[14px]">
+                <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-5 py-2.5">Department</th>
-                    <th className="px-4 py-2.5 text-right">Claims</th>
-                    <th className="px-5 py-2.5 text-right">Total (RM)</th>
+                    <th className="px-6 py-3 font-medium">Department</th>
+                    <th className="px-4 py-3 text-right font-medium">Claims</th>
+                    <th className="px-6 py-3 text-right font-medium">Total (RM)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator/60">
                   {breakdownByDept.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                      <td colSpan={3} className="px-6 py-8 text-center text-label-secondary">
                         No claims data matches your filters yet.
                       </td>
                     </tr>
                   ) : (
                     breakdownByDept.map((row) => (
-                      <tr key={row.label}>
-                        <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                      <tr key={row.label} className="h-14">
+                        <td className="px-6 py-3 font-medium text-label">{row.label}</td>
+                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums">{row.count}</td>
+                        <td className="px-6 py-3 text-right font-semibold text-label tabular-nums">
                           {formatRM(row.total)}
                         </td>
                       </tr>
@@ -783,30 +789,30 @@ export function ReportsView({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
+          <div className="apple-card overflow-hidden">
+            <div className="border-b border-separator/60 bg-canvas/50 px-6 py-4 text-[15px] font-semibold text-label">
               Spend by Expense Category
             </div>
             {/* Mobile summary cards (<768px) */}
-            <div className="md:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-separator/60">
               {breakdownByCategory.length === 0 ? (
-                <div className="px-5 py-8 text-center text-sm text-slate-500">
+                <div className="px-5 py-8 text-center text-[14px] text-label-secondary">
                   No expense category spend matches your filters yet.
                 </div>
               ) : (
                 breakdownByCategory.map((row) => (
                   <div
                     key={row.label}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                    className="flex items-center justify-between gap-3 px-4 py-3.5 text-[14px]"
                   >
-                    <div className="min-w-0 flex-1 font-medium text-slate-900 break-words">
+                    <div className="min-w-0 flex-1 font-medium text-label break-words">
                       {row.label}
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                      <div className="font-semibold text-label tabular-nums">
                         {formatRM(row.total)}
                       </div>
-                      <div className="font-mono text-xs text-slate-500 tabular-nums">
+                      <div className="text-[12px] text-label-secondary tabular-nums">
                         {row.count} line{row.count === 1 ? '' : 's'}
                       </div>
                     </div>
@@ -816,27 +822,27 @@ export function ReportsView({
             </div>
             {/* Desktop summary table (>=768px) */}
             <div className="hidden md:block">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-500">
+              <table className="w-full text-left text-[14px]">
+                <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-5 py-2.5">Category</th>
-                    <th className="px-4 py-2.5 text-right">Lines</th>
-                    <th className="px-5 py-2.5 text-right">Total (RM)</th>
+                    <th className="px-6 py-3 font-medium">Category</th>
+                    <th className="px-4 py-3 text-right font-medium">Lines</th>
+                    <th className="px-6 py-3 text-right font-medium">Total (RM)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator/60">
                   {breakdownByCategory.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                      <td colSpan={3} className="px-6 py-8 text-center text-label-secondary">
                         No expense category spend matches your filters yet.
                       </td>
                     </tr>
                   ) : (
                     breakdownByCategory.map((row) => (
-                      <tr key={row.label}>
-                        <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                      <tr key={row.label} className="h-14">
+                        <td className="px-6 py-3 font-medium text-label">{row.label}</td>
+                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums">{row.count}</td>
+                        <td className="px-6 py-3 text-right font-semibold text-label tabular-nums">
                           {formatRM(row.total)}
                         </td>
                       </tr>
@@ -851,42 +857,42 @@ export function ReportsView({
 
       {/* REPORT 4: SPEND BY GL ACCOUNT */}
       {report === 'SPEND_BY_GL' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+        <div className="apple-card overflow-hidden">
+          <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+            <table className="w-full text-left text-[14px]">
+              <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-5 py-3">Company</th>
-                  <th className="px-4 py-3">GL Code</th>
-                  <th className="px-4 py-3">GL Account Name</th>
-                  <th className="px-4 py-3 text-right">Lines</th>
-                  <th className="px-4 py-3 text-right">SST (RM)</th>
-                  <th className="px-5 py-3 text-right">Total (RM)</th>
+                  <th className="px-6 py-3.5 font-medium">Company</th>
+                  <th className="px-4 py-3.5 font-medium">GL Code</th>
+                  <th className="px-4 py-3.5 font-medium">GL Account Name</th>
+                  <th className="px-4 py-3.5 text-right font-medium">Lines</th>
+                  <th className="px-4 py-3.5 text-right font-medium">SST (RM)</th>
+                  <th className="px-6 py-3.5 text-right font-medium">Total (RM)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-separator/60">
                 {glSpendRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                    <td colSpan={6} className="px-6 py-10 text-center text-label-secondary">
                       No GL spend records match your filters yet.
                     </td>
                   </tr>
                 ) : (
                   glSpendRows.map((r, i) => (
-                    <tr key={`${r.companyName}-${r.glCode}-${i}`}>
-                      <td className="px-5 py-3 text-xs text-slate-700">{r.companyName}</td>
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-900">
+                    <tr key={`${r.companyName}-${r.glCode}-${i}`} className="h-14">
+                      <td className="px-6 py-3 text-[13px] text-label-secondary">{r.companyName}</td>
+                      <td className="px-4 py-3 font-mono font-semibold text-label">
                         {r.glCode}
                       </td>
-                      <td className="px-4 py-3 text-slate-800">{r.glName}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">{r.lines}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      <td className="px-4 py-3 text-label">{r.glName}</td>
+                      <td className="px-4 py-3 text-right text-label-secondary tabular-nums">{r.lines}</td>
+                      <td className="px-4 py-3 text-right text-label-secondary tabular-nums">
                         {formatRM(r.sst, false)}
                       </td>
-                      <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums">
+                      <td className="px-6 py-3 text-right font-semibold text-label tabular-nums">
                         {formatRM(r.total)}
                       </td>
                     </tr>
@@ -901,29 +907,29 @@ export function ReportsView({
       {/* REPORT 5: PV REGISTER & APPROVED-BUT-UNPAID */}
       {report === 'PV_REGISTER' && (
         <div className="space-y-6">
-          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
+          <div className="apple-card overflow-hidden">
+            <div className="border-b border-separator/60 bg-canvas/50 px-6 py-4 text-[15px] font-semibold text-label">
               Payment Voucher Register ({filteredPVs.length})
             </div>
-            <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
               Swipe to see more →
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-500">
+              <table className="w-full text-left text-[14px]">
+                <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-5 py-2.5">PV No.</th>
-                    <th className="px-4 py-2.5">Company</th>
-                    <th className="px-4 py-2.5">Payee</th>
-                    <th className="px-4 py-2.5">Paid Date</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-5 py-2.5 text-right">Amount (RM)</th>
+                    <th className="px-6 py-3 font-medium">PV No.</th>
+                    <th className="px-4 py-3 font-medium">Company</th>
+                    <th className="px-4 py-3 font-medium">Payee</th>
+                    <th className="px-4 py-3 font-medium">Paid Date</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-6 py-3 text-right font-medium">Amount (RM)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator/60">
                   {filteredPVs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                      <td colSpan={6} className="px-6 py-10 text-center text-label-secondary">
                         No Payment Vouchers have been issued yet.
                       </td>
                     </tr>
@@ -932,20 +938,28 @@ export function ReportsView({
                       <tr
                         key={pv.id}
                         onClick={() => onOpenPV(pv.id)}
-                        className="cursor-pointer hover:bg-slate-50"
+                        className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                       >
-                        <td className="px-5 py-2.5 font-mono text-xs font-bold text-teal-900">
+                        <td className="px-6 py-3 font-mono text-[13px] font-semibold text-accent whitespace-nowrap">
                           {pv.pvNo}
                         </td>
-                        <td className="px-4 py-2.5 text-xs">{getCompanyName(pv.companyId)}</td>
-                        <td className="px-4 py-2.5 font-medium">{getUserName(pv.employeeId)}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                        <td className="px-4 py-3 text-[13px] text-label-secondary">{getCompanyName(pv.companyId)}</td>
+                        <td className="px-4 py-3 font-medium text-label">{getUserName(pv.employeeId)}</td>
+                        <td className="px-4 py-3 text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
                           {formatDateDMY(pv.paidDate)}
                         </td>
-                        <td className="px-4 py-2.5 text-xs font-medium">
-                          {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
+                        <td className="px-4 py-3 text-[13px] font-medium whitespace-nowrap">
+                          <span
+                            className={`inline-flex rounded-full px-3 py-1 text-[12px] font-medium ${
+                              pv.status === 'ISSUED'
+                                ? 'bg-success-tint text-success'
+                                : 'bg-danger-tint text-danger'
+                            }`}
+                          >
+                            {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
+                          </span>
                         </td>
-                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                        <td className="px-6 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
                           {formatRM(pv.totalAmount)}
                         </td>
                       </tr>
@@ -956,28 +970,28 @@ export function ReportsView({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
+          <div className="apple-card overflow-hidden">
+            <div className="border-b border-separator/60 bg-canvas/50 px-6 py-4 text-[15px] font-semibold text-label">
               Approved but Unpaid Claims ({approvedUnpaidClaims.length})
             </div>
-            <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
               Swipe to see more →
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-500">
+              <table className="w-full text-left text-[14px]">
+                <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-5 py-2.5">Claim No.</th>
-                    <th className="px-4 py-2.5">Company</th>
-                    <th className="px-4 py-2.5">Employee</th>
-                    <th className="px-4 py-2.5">Approved Date</th>
-                    <th className="px-5 py-2.5 text-right">Amount (RM)</th>
+                    <th className="px-6 py-3 font-medium">Claim No.</th>
+                    <th className="px-4 py-3 font-medium">Company</th>
+                    <th className="px-4 py-3 font-medium">Employee</th>
+                    <th className="px-4 py-3 font-medium">Approved Date</th>
+                    <th className="px-6 py-3 text-right font-medium">Amount (RM)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator/60">
                   {approvedUnpaidClaims.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-5 py-6 text-center text-slate-500">
+                      <td colSpan={5} className="px-6 py-8 text-center text-label-secondary">
                         No approved-but-unpaid claims match your filter.
                       </td>
                     </tr>
@@ -989,25 +1003,25 @@ export function ReportsView({
                         <tr
                           key={c.id}
                           onClick={() => onOpenClaim(c.id)}
-                          className="cursor-pointer hover:bg-slate-50"
+                          className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                         >
-                          <td className="px-5 py-2.5 font-mono text-xs font-semibold">
+                          <td className="px-6 py-3 font-mono text-[13px] font-semibold text-label whitespace-nowrap">
                             <div>{c.claimNo}</div>
                             {isPartial && (
-                              <div className="mt-0.5">
+                              <div className="mt-0.5 font-sans">
                                 <PartiallyApprovedBadge />
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-2.5 text-xs">{getCompanyName(c.companyId)}</td>
-                          <td className="px-4 py-2.5 font-medium">{getUserName(c.employeeId)}</td>
-                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                          <td className="px-4 py-3 text-[13px] text-label-secondary">{getCompanyName(c.companyId)}</td>
+                          <td className="px-4 py-3 font-medium text-label">{getUserName(c.employeeId)}</td>
+                          <td className="px-4 py-3 text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
                             {formatDateDMY(c.lastActionAt)}
                           </td>
-                          <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                          <td className="px-6 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
                             <div>{formatRM(approvedAmt)}</div>
                             {isPartial && (
-                              <div className="text-[11px] font-normal text-slate-500">
+                              <div className="text-[12px] font-normal text-label-secondary">
                                 Claimed {formatRM(c.totalAmount)}
                               </div>
                             )}
@@ -1025,56 +1039,56 @@ export function ReportsView({
 
       {/* REPORT 6: JOURNAL CSV EXPORT PREVIEW */}
       {report === 'JOURNAL_EXPORT' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-slate-900">
+        <div className="apple-card overflow-hidden">
+          <div className="border-b border-separator/60 bg-canvas/50 px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[15px] font-semibold text-label">
               Accounting Journal Lines ({journalRows.length} rows from Issued PVs)
             </span>
             <button
               type="button"
               onClick={handleExportCurrentCsv}
-              className="text-xs font-semibold text-teal-800 hover:underline shrink-0"
+              className="text-[13px] font-medium text-accent hover:underline shrink-0"
             >
               Download Journal CSV
             </button>
           </div>
-          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+          <div className="md:hidden border-b border-separator/60 bg-canvas/50 px-4 py-2 text-[12px] font-medium text-label-secondary">
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 text-slate-500">
+            <table className="w-full text-left text-[13px]">
+              <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-4 py-2.5">Date</th>
-                  <th className="px-4 py-2.5">PV No.</th>
-                  <th className="px-4 py-2.5">GL Code</th>
-                  <th className="px-4 py-2.5">Description</th>
-                  <th className="px-4 py-2.5 text-right">Amount (RM)</th>
-                  <th className="px-4 py-2.5 text-right">SST (RM)</th>
+                  <th className="px-5 py-3 font-medium">Date</th>
+                  <th className="px-4 py-3 font-medium">PV No.</th>
+                  <th className="px-4 py-3 font-medium">GL Code</th>
+                  <th className="px-4 py-3 font-medium">Description</th>
+                  <th className="px-4 py-3 text-right font-medium">Amount (RM)</th>
+                  <th className="px-5 py-3 text-right font-medium">SST (RM)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-separator/60">
                 {journalRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={6} className="px-5 py-10 text-center text-label-secondary">
                       No issued Payment Voucher journal lines match your filters yet.
                     </td>
                   </tr>
                 ) : (
                   journalRows.map((r, i) => (
-                    <tr key={`${r.pvNo}-${i}`}>
-                      <td className="px-4 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                    <tr key={`${r.pvNo}-${i}`} className="h-14">
+                      <td className="px-5 py-3 text-label-secondary tabular-nums whitespace-nowrap">
                         {r.date}
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-semibold whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono font-semibold text-label whitespace-nowrap">
                         {r.pvNo}
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-semibold">{r.glCode}</td>
-                      <td className="px-4 py-2.5 text-slate-800">{r.description}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                      <td className="px-4 py-3 font-mono font-semibold text-label">{r.glCode}</td>
+                      <td className="px-4 py-3 text-label">{r.description}</td>
+                      <td className="px-4 py-3 text-right font-medium text-label tabular-nums">
                         {formatRM(r.amount, false)}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                      <td className="px-5 py-3 text-right text-label-secondary tabular-nums">
                         {formatRM(r.sst, false)}
                       </td>
                     </tr>

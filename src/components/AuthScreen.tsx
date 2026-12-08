@@ -1,16 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Building2,
   Clock,
-  KeyRound,
   Loader2,
-  LogIn,
   LogOut,
   MailCheck,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
 } from 'lucide-react';
 import type { OrgOptions, User } from '../types';
 import * as db from '../services/db';
@@ -258,30 +256,29 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
 
   const renderSignedInGate = () => {
     if (!authState.user) {
-      // Signed in to Firebase Auth, but profile document is not yet created
       return null;
     }
 
     if (!authState.emailVerified) {
       return (
-        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-800">
+        <div className="apple-card mx-auto max-w-lg p-6 sm:p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-info-tint text-accent">
             <MailCheck className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Verify your email address</h1>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+          <h1 className="type-title text-label">Verify your email address</h1>
+          <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">
             A verification email was sent to{' '}
-            <span className="font-semibold text-slate-900">{authState.email}</span>. Click the
+            <span className="font-semibold text-label">{authState.email}</span>. Click the
             link in that email, then tap <strong>I&apos;ve verified — check status</strong> below.
           </p>
 
           {gateNotice && (
-            <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+            <div className="mt-4 rounded-[12px] bg-success-tint px-4 py-3 text-[14px] text-success">
               {gateNotice}
             </div>
           )}
           {gateError && (
-            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+            <div className="mt-4 rounded-[12px] bg-danger-tint px-4 py-3 text-[14px] text-danger">
               {gateError}
             </div>
           )}
@@ -291,7 +288,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               type="button"
               disabled={busy}
               onClick={handleResendVerification}
-              className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="apple-btn-secondary w-full sm:w-auto"
             >
               Resend verification email
             </button>
@@ -299,7 +296,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               type="button"
               disabled={busy}
               onClick={handleCheckStatus}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+              className="apple-btn-primary w-full sm:w-auto"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               I&apos;ve verified — check status
@@ -309,9 +306,9 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
             type="button"
             disabled={busy}
             onClick={handleSignOut}
-            className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+            className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-medium text-accent hover:underline"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             Sign out
           </button>
         </div>
@@ -320,19 +317,19 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
 
     if (authState.user.status === 'PENDING_APPROVAL') {
       return (
-        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+        <div className="apple-card mx-auto max-w-lg p-6 sm:p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-warning-tint text-warning">
             <Clock className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Account Pending Admin Approval</h1>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            Your email <span className="font-semibold text-slate-900">{authState.email}</span> is
+          <h1 className="type-title text-label">Account Pending Admin Approval</h1>
+          <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">
+            Your email <span className="font-semibold text-label">{authState.email}</span> is
             verified. Your registration is awaiting approval from your Portal Admin before you can
             submit or view claims.
           </p>
 
           {gateNotice && (
-            <div className="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-900">
+            <div className="mt-4 rounded-[12px] bg-info-tint px-4 py-3 text-[14px] text-accent">
               {gateNotice}
             </div>
           )}
@@ -342,7 +339,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               type="button"
               disabled={busy}
               onClick={handleCheckStatus}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+              className="apple-btn-primary w-full sm:w-auto"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               Check approval status
@@ -351,7 +348,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               type="button"
               disabled={busy}
               onClick={handleSignOut}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="apple-btn-secondary w-full sm:w-auto"
             >
               <LogOut className="h-4 w-4" />
               Sign out
@@ -363,13 +360,13 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
 
     if (authState.user.status === 'DEACTIVATED' || authState.user.status === 'REJECTED') {
       return (
-        <div className="mx-auto max-w-lg rounded-lg border border-red-200 bg-white p-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700">
+        <div className="apple-card mx-auto max-w-lg p-6 sm:p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-tint text-danger">
             <ShieldAlert className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Account Not Active</h1>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            The account <span className="font-semibold text-slate-900">{authState.email}</span> is
+          <h1 className="type-title text-label">Account Not Active</h1>
+          <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">
+            The account <span className="font-semibold text-label">{authState.email}</span> is
             currently {authState.user.status.toLowerCase()}. Please contact your Portal Admin.
           </p>
           <div className="mt-6">
@@ -377,7 +374,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               type="button"
               disabled={busy}
               onClick={handleSignOut}
-              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="apple-btn-secondary"
             >
               <LogOut className="h-4 w-4" />
               Sign out
@@ -393,62 +390,46 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
   const gateContent = authState.signedIn ? renderSignedInGate() : null;
   const needsProfileCompletion = authState.signedIn && !authState.user;
 
+  const pageHeading =
+    needsProfileCompletion
+      ? 'Complete your profile'
+      : mode === 'signup'
+        ? 'Create your account'
+        : mode === 'forgot'
+          ? 'Reset password'
+          : 'Sign in';
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="border-b border-slate-200 bg-white px-4 sm:px-8 py-4">
-        <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <BrandLogo height={48} />
-            <div className="min-w-0">
-              <div className="text-base font-bold text-slate-900 tracking-tight truncate">
-                TJ Wang
-              </div>
-              <div className="text-xs text-slate-500">
-                Out-of-Pocket Expense Claims &amp; Payment Vouchers · Johor Bahru
-              </div>
-            </div>
-          </div>
+    <div className="min-h-screen bg-canvas flex flex-col">
+      <header className="frosted-bar border-b border-separator px-4 sm:px-8 py-3">
+        <div className="mx-auto max-w-[1200px] flex items-center justify-between gap-4">
+          <BrandLogo height={48} />
 
           {!authState.signedIn && (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
+            <button
+              type="button"
+              onClick={() => {
+                if (mode === 'signup') {
                   setMode('login');
                   setLoginError('');
-                }}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                  mode === 'login' || mode === 'forgot'
-                    ? 'bg-teal-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+                } else {
                   setMode('signup');
                   setSignupError('');
-                }}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                  mode === 'signup'
-                    ? 'bg-teal-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Staff sign-up
-              </button>
-            </div>
+                }
+              }}
+              className="text-[15px] font-medium text-accent hover:underline whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center px-2"
+            >
+              {mode === 'signup' ? 'Sign in' : 'Sign up'}
+            </button>
           )}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8 py-6 sm:py-8 space-y-6">
-
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 sm:px-8 py-8 sm:py-12 space-y-6">
         {(databaseError || orgLoadError) && (
-          <div className="mx-auto max-w-2xl rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            {databaseError || orgLoadError}
+          <div className="mx-auto max-w-[680px] rounded-[12px] bg-warning-tint px-4 py-3 text-[14px] text-warning flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+            <span>{databaseError || orgLoadError}</span>
           </div>
         )}
 
@@ -456,26 +437,32 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
           orgOptions &&
           orgOptions.hasAdmin === false &&
           orgOptions.bootstrapEmailConfigured === false && (
-            <div className="mx-auto max-w-md rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              No administrator yet — set BOOTSTRAP_ADMIN_EMAIL in the server settings.
+            <div className="mx-auto max-w-[440px] rounded-[12px] bg-warning-tint px-4 py-3 text-[14px] text-warning flex items-start gap-2.5">
+              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+              <span>No administrator yet — set BOOTSTRAP_ADMIN_EMAIL in the server settings.</span>
             </div>
           )}
 
+        {!gateContent && (
+          <div className="text-center max-w-[680px] mx-auto space-y-2 pb-2">
+            <h1 className="type-large-title text-label">{pageHeading}</h1>
+            <p className="type-callout">
+              Out-of-Pocket Expense Claims &amp; Payment Vouchers · Johor Bahru
+            </p>
+          </div>
+        )}
+
         {gateContent}
 
-        {!gateContent && (mode === 'login' && !needsProfileCompletion) && (
-          <div className="mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="flex items-center gap-2 mb-1">
-              <LogIn className="h-5 w-5 text-teal-800" />
-              <h1 className="text-xl font-bold text-slate-900">Sign in to Portal</h1>
-            </div>
-            <p className="text-sm text-slate-600 mb-6">
+        {!gateContent && mode === 'login' && !needsProfileCompletion && (
+          <div className="apple-card mx-auto max-w-[440px] p-5 sm:p-6">
+            <p className="type-callout mb-5">
               Sign in with your verified TJ Wang work email and password.
             </p>
 
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-800 mb-1">
+                <label className="block text-[14px] font-medium text-label mb-1.5">
                   Email address
                 </label>
                 <input
@@ -484,13 +471,13 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@wanggroup.my"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+                  placeholder="name@tjwang.com.my"
+                  className="apple-input"
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-sm font-medium text-slate-800">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[14px] font-medium text-label">
                     Password
                   </label>
                   <button
@@ -501,7 +488,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                       setResetMessage('');
                       setMode('forgot');
                     }}
-                    className="text-xs font-medium text-teal-800 hover:underline"
+                    className="text-[13px] font-medium text-accent hover:underline"
                   >
                     Forgot password?
                   </button>
@@ -513,12 +500,12 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+                  className="apple-input"
                 />
               </div>
 
               {loginError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+                <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[14px] text-danger">
                   {loginError}
                 </div>
               )}
@@ -526,19 +513,19 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 transition-colors disabled:opacity-50"
+                className="apple-btn-primary w-full"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 Sign in
               </button>
             </form>
 
-            <div className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-6 border-t border-separator/60 pt-4 text-[14px] text-label-secondary flex flex-wrap items-center justify-between gap-2">
               <span>New staff member?</span>
               <button
                 type="button"
                 onClick={() => setMode('signup')}
-                className="font-semibold text-teal-800 hover:underline"
+                className="font-medium text-accent hover:underline"
               >
                 Register account
               </button>
@@ -547,18 +534,14 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
         )}
 
         {!gateContent && mode === 'forgot' && !needsProfileCompletion && (
-          <div className="mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="flex items-center gap-2 mb-1">
-              <KeyRound className="h-5 w-5 text-teal-800" />
-              <h1 className="text-xl font-bold text-slate-900">Reset Password</h1>
-            </div>
-            <p className="text-sm text-slate-600 mb-6">
+          <div className="apple-card mx-auto max-w-[440px] p-5 sm:p-6">
+            <p className="type-callout mb-5">
               Enter your work email and we will send a password reset link.
             </p>
 
             <form onSubmit={handleForgotSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-800 mb-1">
+                <label className="block text-[14px] font-medium text-label mb-1.5">
                   Work Email
                 </label>
                 <input
@@ -566,18 +549,18 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                   required
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="name@wanggroup.my"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm"
+                  placeholder="name@tjwang.com.my"
+                  className="apple-input"
                 />
               </div>
 
               {resetError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+                <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[14px] text-danger">
                   {resetError}
                 </div>
               )}
               {resetMessage && (
-                <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+                <div className="rounded-[12px] bg-success-tint px-4 py-3 text-[14px] text-success">
                   {resetMessage}
                 </div>
               )}
@@ -585,7 +568,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                className="apple-btn-primary w-full"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 Send Reset Link
@@ -596,7 +579,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               <button
                 type="button"
                 onClick={() => setMode('login')}
-                className="text-sm font-medium text-teal-800 hover:underline"
+                className="text-[14px] font-medium text-accent hover:underline"
               >
                 Back to Sign in
               </button>
@@ -605,35 +588,27 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
         )}
 
         {!gateContent && (mode === 'signup' || needsProfileCompletion) && (
-          <div className="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <div className="flex items-center gap-2">
-                <UserPlus className="h-5 w-5 text-teal-800" />
-                <h1 className="text-xl font-bold text-slate-900">
-                  {needsProfileCompletion
-                    ? 'Complete Your Staff Profile'
-                    : 'Staff Account Registration'}
-                </h1>
-              </div>
+          <div className="apple-card mx-auto max-w-[680px] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <p className="type-callout">
+                Register with your work details and reimbursement bank account. We will send a real
+                verification email, and your Portal Admin must approve your account before first login.
+              </p>
               {needsProfileCompletion && (
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                  className="text-[14px] font-medium text-accent hover:underline"
                 >
                   Sign out
                 </button>
               )}
             </div>
-            <p className="text-sm text-slate-600 mb-6">
-              Register with your work details and reimbursement bank account. We will send a real
-              verification email, and your Portal Admin must approve your account before first login.
-            </p>
 
             <form onSubmit={handleSignupSubmit} className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     Work Email (Username) *
                   </label>
                   <input
@@ -642,11 +617,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                     disabled={needsProfileCompletion}
                     value={needsProfileCompletion ? authState.email : suEmail}
                     onChange={(e) => setSuEmail(e.target.value)}
-                    placeholder="alex.lee@wanggroup.my"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                    placeholder="alex.lee@tjwang.com.my"
+                    className="apple-input"
                   />
                   {(orgOptions?.allowedEmailDomains?.length ?? 0) > 0 && (
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1.5 text-[12px] text-label-secondary">
                       Allowed domains: {orgOptions!.allowedEmailDomains.join(', ')}
                     </p>
                   )}
@@ -654,7 +629,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
 
                 {!needsProfileCompletion && (
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Password *
                     </label>
                     <input
@@ -664,13 +639,13 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                       value={suPassword}
                       onChange={(e) => setSuPassword(e.target.value)}
                       placeholder="Password"
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                      className="apple-input"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     Full Name (as per IC) *
                   </label>
                   <input
@@ -682,11 +657,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                       if (!suBankHolder) setSuBankHolder(e.target.value);
                     }}
                     placeholder="e.g. Alex Lee Wei Ming"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="apple-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     IC / Staff No. *
                   </label>
                   <input
@@ -695,11 +670,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                     value={suIcStaffNo}
                     onChange={(e) => setSuIcStaffNo(e.target.value)}
                     placeholder="e.g. IWC-0355 or 960101-01-5511"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="apple-input font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-800 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     Mobile Number *
                   </label>
                   <input
@@ -708,25 +683,25 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                     value={suMobile}
                     onChange={(e) => setSuMobile(e.target.value)}
                     placeholder="e.g. 012-710 8899"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="apple-input"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 mb-3">
-                  <Building2 className="h-4 w-4 text-teal-800" />
+              <div className="border-t border-separator/60 pt-5">
+                <div className="flex items-center gap-2 text-[15px] font-semibold text-label mb-3">
+                  <Building2 className="h-4 w-4 text-accent" />
                   Company &amp; Department
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Company *
                     </label>
                     <select
                       value={suCompanyId}
                       onChange={(e) => handleCompanyChange(e.target.value)}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
+                      className="apple-input"
                     >
                       {companies.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -736,13 +711,13 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Department *
                     </label>
                     <select
                       value={suDepartmentId}
                       onChange={(e) => setSuDepartmentId(e.target.value)}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
+                      className="apple-input"
                     >
                       {companyDepts.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -754,20 +729,20 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 mb-3">
-                  <ShieldCheck className="h-4 w-4 text-teal-800" />
+              <div className="border-t border-separator/60 pt-5">
+                <div className="flex items-center gap-2 text-[15px] font-semibold text-label mb-3">
+                  <ShieldCheck className="h-4 w-4 text-accent" />
                   Bank Details for Reimbursement
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Bank Name *
                     </label>
                     <select
                       value={suBankName}
                       onChange={(e) => setSuBankName(e.target.value)}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
+                      className="apple-input"
                     >
                       {MALAYSIAN_BANKS.map((b) => (
                         <option key={b} value={b}>
@@ -777,7 +752,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Account Holder Name *
                     </label>
                     <input
@@ -786,11 +761,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                       value={suBankHolder}
                       onChange={(e) => setSuBankHolder(e.target.value)}
                       placeholder="Full name on bank account"
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                      className="apple-input"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-800 mb-1">
+                    <label className="block text-[14px] font-medium text-label mb-1.5">
                       Bank Account No. *
                     </label>
                     <input
@@ -799,14 +774,14 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                       value={suBankAccountNo}
                       onChange={(e) => setSuBankAccountNo(e.target.value)}
                       placeholder="Digits only"
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                      className="apple-input font-mono"
                     />
                   </div>
                 </div>
               </div>
 
               {signupError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+                <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[14px] text-danger">
                   {signupError}
                 </div>
               )}
@@ -816,7 +791,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                   <button
                     type="button"
                     onClick={() => setMode('login')}
-                    className="text-sm text-slate-600 hover:text-slate-900"
+                    className="text-[14px] font-medium text-accent hover:underline"
                   >
                     Back to sign in
                   </button>
@@ -826,7 +801,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                 <button
                   type="submit"
                   disabled={busy || companies.length === 0}
-                  className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                  className="apple-btn-primary w-full sm:w-auto"
                 >
                   {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                   {needsProfileCompletion ? 'Submit Profile for Approval' : 'Register & Send Verification Email'}

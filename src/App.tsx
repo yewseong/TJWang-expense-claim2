@@ -288,9 +288,9 @@ export default function App() {
 
   if (!healthChecked || !firebaseInitDone || !authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
-          <Loader2 className="h-5 w-5 animate-spin text-teal-800" />
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-[15px] font-medium text-label-secondary">
+          <Loader2 className="h-5 w-5 animate-spin text-accent" />
           <span>Connecting to TJ Wang...</span>
         </div>
       </div>
@@ -299,25 +299,25 @@ export default function App() {
 
   if (serverConfigError || !clientConfigured) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-lg w-full rounded-lg border border-amber-300 bg-white p-6 sm:p-8 shadow-sm space-y-4">
-          <div className="flex items-center gap-3 text-amber-800">
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
+        <div className="apple-card max-w-lg w-full p-6 sm:p-8 space-y-4">
+          <div className="flex items-center gap-3 text-warning">
             <ServerCrash className="h-6 w-6 shrink-0" />
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="type-headline text-label">
               Backend Configuration Required
             </h1>
           </div>
-          <p className="text-sm text-slate-700 leading-relaxed">
+          <p className="text-[15px] text-label-secondary leading-relaxed">
             The portal is running, but Firebase environment variables are not configured yet.
           </p>
           {serverConfigError && (
-            <div className="rounded border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
-              <strong>Server:</strong> {serverConfigError}
+            <div className="rounded-[12px] bg-warning-tint px-4 py-3 text-[14px] text-warning">
+              <strong className="font-semibold">Server:</strong> {serverConfigError}
             </div>
           )}
           {!clientConfigured && (
-            <div className="rounded border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
-              <strong>Browser Auth:</strong> Set{' '}
+            <div className="rounded-[12px] bg-warning-tint px-4 py-3 text-[14px] text-warning">
+              <strong className="font-semibold">Browser Auth:</strong> Set{' '}
               <span className="font-mono">{clientMissingVars.join(', ')}</span> in your environment.
             </div>
           )}
@@ -335,9 +335,9 @@ export default function App() {
         gateAuth.user?.status === 'ACTIVE'))
   ) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
-          <Loader2 className="h-5 w-5 animate-spin text-teal-800" />
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-[15px] font-medium text-label-secondary">
+          <Loader2 className="h-5 w-5 animate-spin text-accent" />
           <span>Loading your workspace...</span>
         </div>
       </div>
@@ -496,7 +496,7 @@ export default function App() {
       case 'finance_office':
         if (!hasRole(currentUser, 'CFO_OFFICE')) {
           return (
-            <div className="rounded-lg border border-slate-200 bg-white p-8 text-sm text-slate-600">
+            <div className="apple-card p-8 text-[15px] text-label-secondary">
               CFO Office access is required for this section.
             </div>
           );
@@ -514,7 +514,7 @@ export default function App() {
       case 'group_cfo':
         if (!canAccessGroupCfoQueue(currentUser, snapshot.claims)) {
           return (
-            <div className="rounded-lg border border-slate-200 bg-white p-8 text-sm text-slate-600">
+            <div className="apple-card p-8 text-[15px] text-label-secondary">
               Group CFO final approval access is required for this section.
             </div>
           );
@@ -541,7 +541,7 @@ export default function App() {
       case 'admin':
         if (!canAccessAdmin(currentUser)) {
           return (
-            <div className="rounded-lg border border-slate-200 bg-white p-8 text-sm text-slate-600">
+            <div className="apple-card p-8 text-[15px] text-label-secondary">
               Administrator role is required for this section.
             </div>
           );
@@ -600,12 +600,12 @@ export default function App() {
       counts={counts}
     >
       {syncError && (
-        <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-6 rounded-[12px] bg-warning-tint px-4 py-3 text-[14px] text-warning flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0">{syncError}</span>
           <button
             type="button"
             onClick={refreshData}
-            className="font-semibold text-teal-900 hover:underline shrink-0"
+            className="font-medium text-accent hover:underline shrink-0"
           >
             Retry
           </button>

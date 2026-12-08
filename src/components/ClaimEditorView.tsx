@@ -441,45 +441,43 @@ export function ClaimEditorView({
     return typeof val === 'number' && val < 0.8;
   };
 
-  const fieldRing = (isLow: boolean) =>
-    isLow
-      ? 'border-amber-400 bg-amber-50/70 focus:border-amber-600'
-      : 'border-slate-300 bg-white focus:border-teal-800';
+  const fieldTone = (isLow: boolean) =>
+    isLow ? '!border-warning !bg-warning-tint/40' : '';
 
   const isReturnedEdit = existingClaim?.status === 'RETURNED';
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="max-w-[760px] mx-auto space-y-8 md:space-y-10 pb-20">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            className="mt-0.5 shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-full bg-fill text-label hover:bg-separator/60 transition-colors"
             aria-label="Back"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">
+            <h1 className="type-large-title text-label break-words">
               {existingClaim
                 ? `${isReturnedEdit ? 'Correct & Resubmit' : 'Edit Draft'} · ${existingClaim.claimNo}`
                 : 'New Staff Expense Claim'}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <p className="mt-1.5 type-callout">
               Upload or photograph receipts for automatic Gemini Flash extraction, then review and submit.
             </p>
           </div>
         </div>
 
         <div className="w-full sm:w-auto sm:text-right">
-          <div className="text-xs text-slate-500">Claim Total</div>
-          <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+          <div className="type-caption text-label-secondary">Claim Total</div>
+          <div className="text-[28px] leading-[34px] md:text-[34px] md:leading-[40px] font-semibold text-label tabular-nums">
             {formatRM(totalAmount)}
           </div>
           {totalSst > 0 && (
-            <div className="font-mono text-xs text-slate-500 tabular-nums">
+            <div className="text-[12px] text-label-secondary tabular-nums">
               Incl. SST {formatRM(totalSst)}
             </div>
           )}
@@ -488,8 +486,8 @@ export function ClaimEditorView({
 
       {/* Returned Comment Banner */}
       {isReturnedEdit && existingClaim && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <div className="font-semibold">Returned for Correction</div>
+        <div className="rounded-[18px] bg-warning-tint p-5 text-[14px] text-label">
+          <div className="font-semibold text-warning">Returned for Correction</div>
           <p className="mt-1">
             {existingClaim.approvalHistory
               .slice()
@@ -497,16 +495,16 @@ export function ClaimEditorView({
               .find((h) => h.action === 'RETURNED')?.comment ||
               'Please review and update your claim details before resubmitting.'}
           </p>
-          <p className="mt-1 text-xs text-amber-800">
+          <p className="mt-1.5 text-[12px] text-warning">
             Resubmitting keeps the original approval route snapshotted on initial submission.
           </p>
         </div>
       )}
 
       {/* Claim Header Details */}
-      <div className="rounded-lg border border-slate-200 bg-white p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="apple-card p-5 md:p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="sm:col-span-2">
-          <label className="block text-sm font-medium text-slate-800 mb-1">
+          <label className="block text-[14px] font-medium text-label mb-1.5">
             Claim Title / Purpose *
           </label>
           <input
@@ -514,34 +512,38 @@ export function ClaimEditorView({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. December 2026 Client Fieldwork Expenses"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="apple-input"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-800 mb-1">
+          <label className="block text-[14px] font-medium text-label mb-1.5">
             Claim Month *
           </label>
           <input
             type="month"
             value={claimMonth}
             onChange={(e) => setClaimMonth(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+            className="apple-input tabular-nums"
           />
         </div>
       </div>
 
       {/* Live Approval Route Preview */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <Info className="h-4 w-4 text-teal-800" />
-            Approval Route Preview (Threshold: {formatRM(
-              isReturnedEdit && existingClaim?.thresholdSnapshot !== null
-                ? existingClaim.thresholdSnapshot
-                : snapshot.settings.approvalThreshold,
-            )})
+      <div className="apple-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-label">
+            <Info className="h-4 w-4 text-accent" strokeWidth={1.75} />
+            Approval Route Preview (Threshold:{' '}
+            <span className="tabular-nums">
+              {formatRM(
+                isReturnedEdit && existingClaim?.thresholdSnapshot !== null
+                  ? existingClaim.thresholdSnapshot
+                  : snapshot.settings.approvalThreshold,
+              )}
+            </span>
+            )
           </div>
-          <span className="text-xs text-slate-500">
+          <span className="text-[12px] text-label-secondary">
             {totalAmount >=
             (isReturnedEdit && existingClaim?.thresholdSnapshot !== null
               ? existingClaim.thresholdSnapshot
@@ -550,15 +552,15 @@ export function ClaimEditorView({
               : 'Below threshold — skips Company Head'}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {previewRoute.map((step, idx) => (
             <div key={step.stepIndex} className="flex items-center gap-2 min-w-0 max-w-full">
-              {idx > 0 && <span className="text-slate-400 shrink-0">→</span>}
+              {idx > 0 && <span className="text-label-tertiary shrink-0">→</span>}
               <span
-                className={`min-w-0 break-words rounded border px-2.5 py-1 ${
+                className={`min-w-0 break-words rounded-full px-3 py-1 ${
                   step.state === 'SKIPPED'
-                    ? 'border-slate-200 bg-slate-100 text-slate-500 line-through'
-                    : 'border-teal-200 bg-teal-50/70 text-teal-950 font-medium'
+                    ? 'bg-fill text-label-secondary line-through'
+                    : 'bg-info-tint text-accent font-medium'
                 }`}
                 title={step.skipReason || step.assignedLabel}
               >
@@ -571,7 +573,7 @@ export function ClaimEditorView({
       </div>
 
       {/* Expense Lines */}
-      <div className="space-y-5">
+      <div className="space-y-6">
         {evaluatedLines.map((line, index) => {
           const cat = snapshot.categories.find((c) => c.id === line.categoryId);
           const isMileage = Boolean(cat?.isMileage);
@@ -582,12 +584,12 @@ export function ClaimEditorView({
           return (
             <div
               key={line.id}
-              className="rounded-lg border border-slate-200 bg-white overflow-hidden"
+              className="apple-card overflow-hidden"
             >
               {/* Line Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator/60 bg-canvas/50 px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900">
+                  <span className="text-[15px] font-semibold text-label">
                     Expense Line {index + 1}
                   </span>
                   {line.flags.map((f, idx) => (
@@ -595,74 +597,83 @@ export function ClaimEditorView({
                   ))}
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                  <span className="text-[17px] font-semibold text-label tabular-nums">
                     {formatRM(line.amount)}
                   </span>
                   {lines.length > 1 && (
                     <button
                       type="button"
                       onClick={() => removeLine(line.id)}
-                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700"
+                      className="rounded-full p-2 text-label-secondary hover:bg-danger-tint hover:text-danger transition-colors"
                       title="Remove line"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="p-5 space-y-5">
+              <div className="p-5 md:p-6 space-y-5">
                 {/* Receipt Upload / Take Photo Controls (or Mileage note) */}
                 {!isMileage ? (
                   <div className="space-y-3">
-                    <p className="text-xs text-slate-600">
-                      Snap or upload your receipt — we&apos;ll fill in the details for you.
-                    </p>
-                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-                      <label className="w-full sm:w-auto min-h-[44px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-teal-800 bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950">
-                        <Camera className="h-4 w-4 shrink-0" />
-                        <span>Take photo</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          className="hidden"
-                          onChange={(e) => {
-                            handleFileUpload(line.id, e.target.files?.[0] || null);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
+                    <div className="rounded-[18px] border-2 border-dashed border-separator bg-canvas/60 hover:border-accent transition-colors p-5 md:p-6 text-center space-y-3">
+                      <Camera className="h-8 w-8 text-label-tertiary mx-auto" strokeWidth={1.5} />
+                      <div className="space-y-1">
+                        <div className="text-[15px] font-semibold text-label">
+                          Take photo or upload receipt
+                        </div>
+                        <p className="text-[13px] text-label-secondary">
+                          Snap or upload your receipt — we&apos;ll fill in the details for you.
+                        </p>
+                      </div>
 
-                      <label className="w-full sm:w-auto min-h-[44px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                        <Upload className="h-4 w-4 shrink-0" />
-                        <span>Upload file (JPG / PNG / PDF)</span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
-                          className="hidden"
-                          onChange={(e) => {
-                            handleFileUpload(line.id, e.target.files?.[0] || null);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3 pt-1">
+                        <label className="apple-btn-primary w-full sm:w-auto cursor-pointer">
+                          <Camera className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                          <span>Take photo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            className="hidden"
+                            onChange={(e) => {
+                              handleFileUpload(line.id, e.target.files?.[0] || null);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
 
-                      <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 sm:ml-auto cursor-pointer min-h-[44px] sm:min-h-0">
-                        <input
-                          type="checkbox"
-                          checked={line.noReceipt}
-                          onChange={(e) =>
-                            updateLine(line.id, { noReceipt: e.target.checked })
-                          }
-                          className="h-4 w-4 rounded border-slate-300 text-teal-800"
-                        />
-                        <span>No receipt available</span>
-                      </label>
+                        <label className="apple-btn-secondary w-full sm:w-auto cursor-pointer">
+                          <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                          <span>Upload file (JPG / PNG / PDF)</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                              handleFileUpload(line.id, e.target.files?.[0] || null);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
                     </div>
 
+                    <label className="inline-flex items-center gap-2.5 text-[14px] text-label cursor-pointer min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={line.noReceipt}
+                        onChange={(e) =>
+                          updateLine(line.id, { noReceipt: e.target.checked })
+                        }
+                        className="h-4 w-4 rounded accent-accent"
+                      />
+                      <span>No receipt available</span>
+                    </label>
+
                     {isScanning && (
-                      <div className="flex items-center gap-2.5 rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+                      <div className="flex items-center gap-2.5 rounded-[12px] bg-info-tint px-4 py-3 text-[14px] text-accent">
                         <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                         <span>Reading receipt with Gemini Flash... extracting merchant, date, SST, and total.</span>
                       </div>
@@ -670,12 +681,12 @@ export function ClaimEditorView({
 
                     {aiMsg && (
                       <div
-                        className={`rounded-md border px-4 py-3 text-sm ${
+                        className={`rounded-[12px] px-4 py-3 text-[14px] ${
                           aiMsg.type === 'success'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                            ? 'bg-success-tint text-success'
                             : aiMsg.type === 'unreadable'
-                              ? 'border-amber-300 bg-amber-50 text-amber-950'
-                              : 'border-red-200 bg-red-50 text-red-900'
+                              ? 'bg-warning-tint text-warning'
+                              : 'bg-danger-tint text-danger'
                         }`}
                       >
                         {aiMsg.text}
@@ -684,38 +695,38 @@ export function ClaimEditorView({
 
                     {line.attachments.length > 0 && (
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-                        <div className="md:col-span-4">
+                        <div className="md:col-span-5">
                           <ReceiptPreview attachments={line.attachments} compact />
-                          <div className="mt-1.5 flex flex-wrap gap-2">
+                          <div className="mt-2 flex flex-wrap gap-2">
                             {line.attachments.map((att) => (
                               <button
                                 key={att.id}
                                 type="button"
                                 onClick={() => removeAttachment(line.id, att.id)}
-                                className="text-xs text-red-700 hover:underline"
+                                className="text-[12px] font-medium text-danger hover:underline"
                               >
                                 Remove {att.fileName}
                               </button>
                             ))}
                           </div>
                         </div>
-                        <div className="md:col-span-8 text-xs text-slate-500">
+                        <div className="md:col-span-7 text-[13px] text-label-secondary">
                           {line.aiExtracted && (
-                            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
-                              <div className="font-semibold text-slate-800">
+                            <div className="rounded-[12px] bg-canvas p-4 space-y-2">
+                              <div className="font-semibold text-label">
                                 AI Extraction Verification
                               </div>
-                              <p className="text-slate-600">
+                              <p className="text-label-secondary">
                                 Both the original Gemini-extracted values and your confirmed values are saved in the claim audit log.
                               </p>
-                              <label className="flex items-center gap-2 pt-1 text-sm font-medium text-slate-900 cursor-pointer">
+                              <label className="flex items-center gap-2.5 pt-1 text-[14px] font-medium text-label cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={Boolean(line.aiConfirmed)}
                                   onChange={(e) =>
                                     updateLine(line.id, { aiConfirmed: e.target.checked })
                                   }
-                                  className="h-4 w-4 rounded border-slate-300 text-teal-800"
+                                  className="h-4 w-4 rounded accent-accent"
                                 />
                                 <span>
                                   I confirm I have checked and verified the scanned receipt details
@@ -729,7 +740,7 @@ export function ClaimEditorView({
 
                     {line.noReceipt && (
                       <div>
-                        <label className="block text-xs font-semibold text-amber-900 mb-1">
+                        <label className="block text-[14px] font-medium text-warning mb-1.5">
                           No-Receipt Declaration Reason *
                         </label>
                         <input
@@ -739,31 +750,31 @@ export function ClaimEditorView({
                             updateLine(line.id, { noReceiptReason: e.target.value })
                           }
                           placeholder="Explain why no receipt is attached (e.g. hawker stall cash payment, lost toll ticket)"
-                          className="w-full rounded-md border border-amber-300 bg-amber-50/50 px-3 py-2 text-sm"
+                          className="apple-input !border-warning !bg-warning-tint/40"
                         />
                       </div>
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-600">
+                  <p className="text-[13px] text-label-secondary">
                     Mileage claims don&apos;t need a receipt — enter the distance below.
                   </p>
                 )}
 
                 {/* Core Expense Fields */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Category */}
                   <div className="sm:col-span-2">
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                    <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                       <span>Category *</span>
                       {lowConfidence(line.aiConfidence, 'suggestedCategory') && (
-                        <span className="font-semibold text-amber-800">Please check</span>
+                        <span className="text-[12px] font-semibold text-warning">Please check</span>
                       )}
                     </label>
                     <select
                       value={line.categoryId}
                       onChange={(e) => handleCategoryChange(line.id, e.target.value)}
-                      className={`w-full rounded-md border px-3 py-2 text-sm ${fieldRing(
+                      className={`apple-input ${fieldTone(
                         lowConfidence(line.aiConfidence, 'suggestedCategory'),
                       )}`}
                     >
@@ -778,10 +789,10 @@ export function ClaimEditorView({
 
                   {/* Receipt Date */}
                   <div>
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                    <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                       <span>Receipt Date *</span>
                       {lowConfidence(line.aiConfidence, 'receiptDate') && (
-                        <span className="font-semibold text-amber-800">Please check</span>
+                        <span className="text-[12px] font-semibold text-warning">Please check</span>
                       )}
                     </label>
                     <input
@@ -790,7 +801,7 @@ export function ClaimEditorView({
                       onChange={(e) =>
                         updateLine(line.id, { receiptDate: e.target.value })
                       }
-                      className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                      className={`apple-input tabular-nums ${fieldTone(
                         lowConfidence(line.aiConfidence, 'receiptDate'),
                       )}`}
                     />
@@ -798,10 +809,10 @@ export function ClaimEditorView({
 
                   {/* Currency */}
                   <div>
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                    <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                       <span>Currency</span>
                       {lowConfidence(line.aiConfidence, 'currency') && (
-                        <span className="font-semibold text-amber-800">Please check</span>
+                        <span className="text-[12px] font-semibold text-warning">Please check</span>
                       )}
                     </label>
                     <select
@@ -810,7 +821,7 @@ export function ClaimEditorView({
                       onChange={(e) =>
                         updateLine(line.id, { currency: e.target.value })
                       }
-                      className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                      className={`apple-input ${fieldTone(
                         lowConfidence(line.aiConfidence, 'currency'),
                       )}`}
                     >
@@ -825,10 +836,10 @@ export function ClaimEditorView({
 
                   {/* Merchant */}
                   <div className="sm:col-span-2">
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                    <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                       <span>{isMileage ? 'Trip Route / Destination *' : 'Merchant / Vendor *'}</span>
                       {lowConfidence(line.aiConfidence, 'merchant') && (
-                        <span className="font-semibold text-amber-800">Please check</span>
+                        <span className="text-[12px] font-semibold text-warning">Please check</span>
                       )}
                     </label>
                     <input
@@ -842,7 +853,7 @@ export function ClaimEditorView({
                           ? 'e.g. JB Office to Senai Client Factory (return)'
                           : 'e.g. GrabCar Sdn Bhd'
                       }
-                      className={`w-full rounded-md border px-3 py-2 text-sm ${fieldRing(
+                      className={`apple-input ${fieldTone(
                         lowConfidence(line.aiConfidence, 'merchant'),
                       )}`}
                     />
@@ -852,7 +863,7 @@ export function ClaimEditorView({
                   {isMileage ? (
                     <>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-[14px] font-medium text-label mb-1.5">
                           Distance (km) *
                         </label>
                         <input
@@ -864,17 +875,17 @@ export function ClaimEditorView({
                             handleMileageKmChange(line.id, parseFloat(e.target.value))
                           }
                           placeholder="e.g. 85"
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
+                          className="apple-input tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-[14px] font-medium text-label mb-1.5">
                           Calculated Amount (RM)
                         </label>
-                        <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono font-semibold text-slate-900 tabular-nums">
+                        <div className="apple-input flex items-center bg-canvas font-semibold text-label tabular-nums">
                           {formatRM(line.amount)}
                         </div>
-                        <div className="mt-1 text-[11px] text-slate-500">
+                        <div className="mt-1.5 text-[12px] text-label-secondary tabular-nums">
                           Rate: RM {snapshot.settings.mileageRatePerKm.toFixed(2)}/km (to be confirmed) · No receipt needed
                         </div>
                       </div>
@@ -882,10 +893,10 @@ export function ClaimEditorView({
                   ) : (
                     <>
                       <div>
-                        <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                        <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                           <span>Receipt / Invoice No.</span>
                           {lowConfidence(line.aiConfidence, 'receiptNo') && (
-                            <span className="font-semibold text-amber-800">Please check</span>
+                            <span className="text-[12px] font-semibold text-warning">Please check</span>
                           )}
                         </label>
                         <input
@@ -895,16 +906,16 @@ export function ClaimEditorView({
                             updateLine(line.id, { receiptNo: e.target.value })
                           }
                           placeholder="e.g. INV-2026-0012"
-                          className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                          className={`apple-input font-mono ${fieldTone(
                             lowConfidence(line.aiConfidence, 'receiptNo'),
                           )}`}
                         />
                       </div>
                       <div>
-                        <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                        <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                           <span>Total Amount ({line.currency === 'MYR' ? 'RM' : line.currency}) *</span>
                           {lowConfidence(line.aiConfidence, 'totalAmount') && (
-                            <span className="font-semibold text-amber-800">Please check</span>
+                            <span className="text-[12px] font-semibold text-warning">Please check</span>
                           )}
                         </label>
                         <input
@@ -918,7 +929,7 @@ export function ClaimEditorView({
                             })
                           }
                           placeholder="0.00"
-                          className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                          className={`apple-input tabular-nums ${fieldTone(
                             lowConfidence(line.aiConfidence, 'totalAmount'),
                           )}`}
                         />
@@ -927,11 +938,11 @@ export function ClaimEditorView({
                   )}
 
                   {/* Description */}
-                  <div className="sm:col-span-2 lg:col-span-4">
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                  <div className="sm:col-span-2">
+                    <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                       <span>Business Purpose / Description *</span>
                       {lowConfidence(line.aiConfidence, 'description') && (
-                        <span className="font-semibold text-amber-800">Please check</span>
+                        <span className="text-[12px] font-semibold text-warning">Please check</span>
                       )}
                     </label>
                     <input
@@ -941,7 +952,7 @@ export function ClaimEditorView({
                         updateLine(line.id, { description: e.target.value })
                       }
                       placeholder="Brief explanation of the business expense"
-                      className={`w-full rounded-md border px-3 py-2 text-sm ${fieldRing(
+                      className={`apple-input ${fieldTone(
                         lowConfidence(line.aiConfidence, 'description'),
                       )}`}
                     />
@@ -951,10 +962,10 @@ export function ClaimEditorView({
                   {!isMileage && (
                     <>
                       <div>
-                        <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                        <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                           <span>SST Amount (RM)</span>
                           {lowConfidence(line.aiConfidence, 'sstAmount') && (
-                            <span className="font-semibold text-amber-800">Please check</span>
+                            <span className="text-[12px] font-semibold text-warning">Please check</span>
                           )}
                         </label>
                         <input
@@ -968,16 +979,16 @@ export function ClaimEditorView({
                             })
                           }
                           placeholder="0.00"
-                          className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                          className={`apple-input tabular-nums ${fieldTone(
                             lowConfidence(line.aiConfidence, 'sstAmount'),
                           )}`}
                         />
                       </div>
                       <div>
-                        <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                        <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                           <span>SST Reg. No.</span>
                           {lowConfidence(line.aiConfidence, 'sstRegistrationNo') && (
-                            <span className="font-semibold text-amber-800">Please check</span>
+                            <span className="text-[12px] font-semibold text-warning">Please check</span>
                           )}
                         </label>
                         <input
@@ -987,16 +998,16 @@ export function ClaimEditorView({
                             updateLine(line.id, { sstRegNo: e.target.value })
                           }
                           placeholder="Optional"
-                          className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                          className={`apple-input font-mono ${fieldTone(
                             lowConfidence(line.aiConfidence, 'sstRegistrationNo'),
                           )}`}
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                        <label className="flex items-center justify-between text-[14px] font-medium text-label mb-1.5">
                           <span>LHDN e-Invoice UUID</span>
                           {lowConfidence(line.aiConfidence, 'eInvoiceUuid') && (
-                            <span className="font-semibold text-amber-800">Please check</span>
+                            <span className="text-[12px] font-semibold text-warning">Please check</span>
                           )}
                         </label>
                         <input
@@ -1006,7 +1017,7 @@ export function ClaimEditorView({
                             updateLine(line.id, { eInvoiceUuid: e.target.value })
                           }
                           placeholder="Optional MyInvois UUID"
-                          className={`w-full rounded-md border px-3 py-2 text-sm font-mono ${fieldRing(
+                          className={`apple-input font-mono ${fieldTone(
                             lowConfidence(line.aiConfidence, 'eInvoiceUuid'),
                           )}`}
                         />
@@ -1017,12 +1028,12 @@ export function ClaimEditorView({
 
                 {/* Over-category-limit informational amber box */}
                 {overLimitInfo.isOverLimit && overLimitInfo.limitRM !== null && (
-                  <div className="rounded-md border border-amber-300 bg-amber-50 p-3 flex items-start gap-2 text-xs text-amber-950">
-                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="rounded-[12px] bg-warning-tint p-3.5 flex items-start gap-2.5 text-[13px] text-label">
+                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
                     <span>
-                      This receipt is <strong>{formatRM(overLimitInfo.overBy)}</strong> above the{' '}
+                      This receipt is <strong className="tabular-nums">{formatRM(overLimitInfo.overBy)}</strong> above the{' '}
                       <strong>{overLimitInfo.category?.name}</strong> limit of{' '}
-                      <strong>{formatRM(overLimitInfo.limitRM)}</strong>. You can still submit —
+                      <strong className="tabular-nums">{formatRM(overLimitInfo.limitRM)}</strong>. You can still submit —
                       your approvers will decide how much to reimburse.
                     </span>
                   </div>
@@ -1030,15 +1041,15 @@ export function ClaimEditorView({
 
                 {/* Plain-language warning messages for active flags (excluding OVER_CATEGORY_LIMIT already shown above) */}
                 {line.flags.filter((f) => f.code !== 'OVER_CATEGORY_LIMIT').length > 0 && (
-                  <div className="rounded-md border border-amber-200 bg-amber-50/70 p-3 space-y-1">
+                  <div className="rounded-[12px] bg-warning-tint p-3.5 space-y-1.5">
                     {line.flags
                       .filter((f) => f.code !== 'OVER_CATEGORY_LIMIT')
                       .map((f, idx) => (
                         <div
                           key={`${f.code}-${idx}`}
-                          className="flex items-start gap-2 text-xs text-amber-950"
+                          className="flex items-start gap-2 text-[13px] text-label"
                         >
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
+                          <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
                           <span>{f.plainText}</span>
                         </div>
                       ))}
@@ -1054,25 +1065,25 @@ export function ClaimEditorView({
       <button
         type="button"
         onClick={addLine}
-        className="w-full rounded-lg border-2 border-dashed border-slate-300 bg-white py-3.5 text-sm font-semibold text-slate-700 hover:border-teal-700 hover:text-teal-900 inline-flex items-center justify-center gap-2 transition-colors"
+        className="w-full rounded-[18px] border-2 border-dashed border-separator bg-surface py-4 text-[15px] font-medium text-label hover:border-accent hover:text-accent inline-flex items-center justify-center gap-2 transition-colors"
       >
-        <Plus className="h-4 w-4" />
+        <Plus className="h-4 w-4" strokeWidth={1.75} />
         Add Another Expense Line
       </button>
 
       {formError && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="rounded-[18px] bg-danger-tint px-5 py-4 text-[14px] text-danger">
           {formError}
         </div>
       )}
 
       {/* Submit Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="apple-card flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
-          <div className="text-xs text-slate-500">
+          <div className="type-caption text-label-secondary tabular-nums">
             {evaluatedLines.length} line{evaluatedLines.length > 1 ? 's' : ''}
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+          <div className="text-[19px] font-semibold text-label tabular-nums">
             Total: {formatRM(totalAmount)}
           </div>
         </div>
@@ -1081,7 +1092,7 @@ export function ClaimEditorView({
             type="button"
             disabled={saving}
             onClick={onCancel}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="apple-btn-secondary"
           >
             Cancel
           </button>
@@ -1089,7 +1100,7 @@ export function ClaimEditorView({
             type="button"
             disabled={saving || anyUploading}
             onClick={() => handleSave(false)}
-            className="inline-flex items-center gap-2 rounded-md border border-teal-800 bg-white px-4 py-2.5 text-sm font-semibold text-teal-900 hover:bg-teal-50 disabled:opacity-50"
+            className="apple-btn-secondary"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Save Draft
@@ -1098,12 +1109,12 @@ export function ClaimEditorView({
             type="button"
             disabled={saving || anyUploading}
             onClick={() => handleSave(true)}
-            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+            className="apple-btn-primary"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
             )}
             {isReturnedEdit ? 'Resubmit Claim' : 'Submit Claim'}
           </button>

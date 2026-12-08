@@ -54,10 +54,10 @@ function VoucherQrSvg({ value }: { value: string }) {
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={`QR code linking to ${value}`}
-      className="border border-slate-300 bg-white p-1 shrink-0"
+      className="border border-separator bg-surface p-1 shrink-0"
     >
       {cells.map((c, idx) => (
-        <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill="#233b6e" />
+        <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill="#1d1d1f" />
       ))}
     </svg>
   );
@@ -89,21 +89,21 @@ export function PaymentVoucherView({
   const qrLink = `#claim/${pv.claimIds[0] || pv.id}`;
 
   return (
-    <div className="space-y-4 pb-12">
+    <div className="space-y-6 pb-12">
       {/* Toolbar (hidden on print) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5">
+      <div className="no-print apple-card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="shrink-0 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-full bg-fill text-label hover:bg-separator/60 transition-colors"
             aria-label="Back"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
           <div className="min-w-0">
-            <div className="font-mono text-sm font-bold text-slate-900 truncate">{pv.pvNo}</div>
-            <div className="text-xs text-slate-500 break-words">
+            <div className="font-mono text-[15px] font-semibold text-label truncate">{pv.pvNo}</div>
+            <div className="text-[12px] text-label-secondary break-words">
               A4 Printable Payment Voucher · {company?.name}
             </div>
           </div>
@@ -114,7 +114,7 @@ export function PaymentVoucherView({
             <button
               type="button"
               onClick={() => onOpenClaim(pv.claimIds[0])}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="apple-btn-secondary"
             >
               View Claim ({pv.claimNos[0]})
             </button>
@@ -122,23 +122,23 @@ export function PaymentVoucherView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+            className="apple-btn-primary"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4" strokeWidth={1.75} />
             Download PDF / Print
           </button>
         </div>
       </div>
 
       {/* A4 Printable Sheet */}
-      <article className="pv-print-sheet mx-auto max-w-[210mm] rounded-lg border border-slate-300 bg-white p-6 sm:p-10 shadow-sm text-slate-900 relative">
+      <article className="pv-print-sheet mx-auto max-w-[210mm] rounded-[18px] bg-surface p-6 sm:p-10 shadow-sm text-label relative">
         {pv.status === 'CANCELLED' && (
-          <div className="mb-5 rounded border-2 border-red-600 bg-red-50 px-4 py-2.5 text-center">
-            <div className="text-base font-bold tracking-widest text-red-800 uppercase">
+          <div className="mb-5 rounded-[12px] border-2 border-danger bg-danger-tint px-4 py-3 text-center">
+            <div className="text-[16px] font-bold tracking-widest text-danger uppercase">
               CANCELLED PAYMENT VOUCHER
             </div>
             {pv.cancelReason && (
-              <div className="text-xs text-red-700 mt-0.5">
+              <div className="text-[12px] text-danger mt-0.5">
                 Reason: {pv.cancelReason} ({formatDateTimeDMY(pv.cancelledAt)})
               </div>
             )}
@@ -146,19 +146,19 @@ export function PaymentVoucherView({
         )}
 
         {/* Company Letterhead (Employee's Company) */}
-        <header className="flex items-start gap-4 border-b-2 border-slate-900 pb-4">
+        <header className="flex items-start gap-4 border-b-2 border-label pb-4">
           <CompanyLogo company={company} size={56} />
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 uppercase">
-              {company?.name || 'WANG GROUP'}
+            <h1 className="text-[18px] sm:text-[20px] font-bold tracking-tight text-label uppercase">
+              {company?.name || 'TJ WANG'}
             </h1>
-            <div className="text-xs text-slate-600 mt-0.5">
+            <div className="text-[12px] text-label-secondary mt-0.5">
               Registration No.: {company?.registrationNo || 'To be provided'}
             </div>
-            <div className="text-xs text-slate-700 mt-0.5 leading-snug">
+            <div className="text-[12px] text-label mt-0.5 leading-snug">
               {company?.address}
             </div>
-            <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap gap-x-4">
+            <div className="text-[12px] text-label-secondary mt-0.5 flex flex-wrap gap-x-4">
               <span>Tel: {company?.phone || 'To be provided'}</span>
               <span>Email: {company?.email || 'To be provided'}</span>
             </div>
@@ -167,30 +167,30 @@ export function PaymentVoucherView({
 
         {/* Document Title */}
         <div className="my-5 text-center">
-          <h2 className="inline-block border-b-2 border-slate-900 pb-0.5 text-lg font-bold tracking-[0.16em] text-slate-950 uppercase">
+          <h2 className="inline-block border-b-2 border-label pb-0.5 text-[18px] font-bold tracking-[0.16em] text-label uppercase">
             PAYMENT VOUCHER
           </h2>
         </div>
 
         {/* Payee & Voucher Metadata */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs sm:text-sm mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-[13px] mb-6">
           <div className="space-y-1.5 min-w-0">
             <div className="grid grid-cols-3 gap-2">
-              <span className="font-semibold text-slate-600">Pay To:</span>
-              <span className="col-span-2 font-bold text-slate-950 break-words">
+              <span className="font-semibold text-label-secondary">Pay To:</span>
+              <span className="col-span-2 font-bold text-label break-words">
                 {employee?.fullName || pv.receivedBy.name} ({pv.receivedBy.staffNo})
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <span className="font-semibold text-slate-600">Department:</span>
-              <span className="col-span-2 text-slate-900 break-words">{dept?.name || '—'}</span>
+              <span className="font-semibold text-label-secondary">Department:</span>
+              <span className="col-span-2 text-label break-words">{dept?.name || '—'}</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <span className="font-semibold text-slate-600">Bank Account:</span>
-              <span className="col-span-2 text-slate-900 break-words">
+              <span className="font-semibold text-label-secondary">Bank Account:</span>
+              <span className="col-span-2 text-label break-words">
                 {pv.payeeBankSnapshot.bankName} ·{' '}
                 <span className="font-mono">{maskBankAccount(pv.payeeBankSnapshot.accountNo)}</span>
-                <div className="text-[11px] text-slate-500 break-words">
+                <div className="text-[12px] text-label-secondary break-words">
                   Holder: {pv.payeeBankSnapshot.accountHolder}
                 </div>
               </span>
@@ -199,18 +199,18 @@ export function PaymentVoucherView({
 
           <div className="space-y-1.5 sm:text-right min-w-0">
             <div className="grid grid-cols-2 gap-2">
-              <span className="font-semibold text-slate-600">PV No.:</span>
-              <span className="font-mono font-bold text-slate-950 break-all">{pv.pvNo}</span>
+              <span className="font-semibold text-label-secondary">PV No.:</span>
+              <span className="font-mono font-bold text-label break-all">{pv.pvNo}</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <span className="font-semibold text-slate-600">PV Date:</span>
-              <span className="font-mono text-slate-900 tabular-nums">
+              <span className="font-semibold text-label-secondary">PV Date:</span>
+              <span className="text-label tabular-nums">
                 {formatDateDMY(pv.pvDate)}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <span className="font-semibold text-slate-600">Claim Ref(s):</span>
-              <span className="font-mono text-slate-900 break-words">{pv.claimNos.join(', ')}</span>
+              <span className="font-semibold text-label-secondary">Claim Ref(s):</span>
+              <span className="font-mono text-label break-words">{pv.claimNos.join(', ')}</span>
             </div>
           </div>
         </div>
@@ -225,32 +225,32 @@ export function PaymentVoucherView({
             return (
               <div
                 key={`card-${row.line.id}`}
-                className="rounded border border-slate-300 bg-white p-3 text-xs space-y-1.5"
+                className="rounded-[12px] bg-canvas p-3.5 text-[13px] space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-slate-700">
+                  <span className="font-medium text-label-secondary tabular-nums">
                     #{idx + 1} · {formatDateDMY(row.line.receiptDate)}
                   </span>
-                  <span className="font-mono text-sm font-bold text-slate-950 tabular-nums">
+                  <span className="text-[16px] font-semibold text-label tabular-nums">
                     RM {formatRM(effectiveAmount, false)}
                   </span>
                 </div>
-                <div className="font-semibold text-slate-900 break-words">{row.line.merchant}</div>
-                <div className="text-slate-700 break-words">{row.line.description}</div>
+                <div className="font-semibold text-label break-words">{row.line.merchant}</div>
+                <div className="text-label-secondary break-words">{row.line.description}</div>
                 {row.line.receiptNo && (
-                  <div className="font-mono text-[11px] text-slate-500 break-all">
+                  <div className="font-mono text-[12px] text-label-secondary break-all">
                     Ref: {row.line.receiptNo} ({row.claimNo})
                   </div>
                 )}
                 {isAdjusted && (
-                  <div className="text-[11px] font-medium text-amber-800 break-words">
+                  <div className="text-[12px] font-medium text-warning break-words">
                     Claimed {formatRM(row.line.amount)}; approved {formatRM(effectiveAmount)}{' '}
                     ({latestDecision ? decisionOptionLabel(latestDecision.option) : 'adjusted'})
                   </div>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-1.5 text-[11px] text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator/60 pt-1.5 text-[12px] text-label-secondary">
                   <span className="font-mono break-words">{getGL(row.line.glAccountId)}</span>
-                  <span className="font-mono tabular-nums">
+                  <span className="tabular-nums">
                     SST: {formatRM(row.line.sstAmount, false)}
                   </span>
                 </div>
@@ -258,31 +258,31 @@ export function PaymentVoucherView({
             );
           })}
 
-          <div className="rounded border border-slate-400 bg-slate-50 p-3 text-xs space-y-1">
-            <div className="flex items-center justify-between font-bold text-slate-950">
+          <div className="rounded-[12px] bg-fill p-3.5 text-[13px] space-y-1">
+            <div className="flex items-center justify-between font-bold text-label">
               <span className="uppercase tracking-wide">TOTAL (RM)</span>
-              <span className="font-mono text-sm tabular-nums">
+              <span className="text-[16px] tabular-nums">
                 {formatRM(pv.totalAmount, false)}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-600">
+            <div className="flex items-center justify-between text-[12px] text-label-secondary">
               <span>Total SST (RM)</span>
-              <span className="font-mono tabular-nums">{formatRM(pv.totalSst, false)}</span>
+              <span className="tabular-nums">{formatRM(pv.totalSst, false)}</span>
             </div>
           </div>
         </div>
 
         {/* Line Items Table (Tablet/Desktop & always on A4 Print) */}
         <div className="hidden md:block print:block overflow-x-auto mb-5">
-          <table className="w-full border-collapse border border-slate-400 text-xs">
+          <table className="w-full border-collapse border border-separator text-[12px]">
             <thead>
-              <tr className="bg-slate-100 text-slate-900">
-                <th className="border border-slate-400 px-2.5 py-2 text-center w-10">No.</th>
-                <th className="border border-slate-400 px-2.5 py-2 text-left w-24">Date</th>
-                <th className="border border-slate-400 px-2.5 py-2 text-left">Particulars</th>
-                <th className="border border-slate-400 px-2.5 py-2 text-left w-40">GL Account</th>
-                <th className="border border-slate-400 px-2.5 py-2 text-right w-24">SST (RM)</th>
-                <th className="border border-slate-400 px-2.5 py-2 text-right w-28">
+              <tr className="bg-canvas text-label">
+                <th className="border border-separator px-2.5 py-2 text-center w-10">No.</th>
+                <th className="border border-separator px-2.5 py-2 text-left w-24">Date</th>
+                <th className="border border-separator px-2.5 py-2 text-left">Particulars</th>
+                <th className="border border-separator px-2.5 py-2 text-left w-40">GL Account</th>
+                <th className="border border-separator px-2.5 py-2 text-right w-24">SST (RM)</th>
+                <th className="border border-separator px-2.5 py-2 text-right w-28">
                   Amount (RM)
                 </th>
               </tr>
@@ -295,34 +295,34 @@ export function PaymentVoucherView({
                   row.line.amountDecisions?.[row.line.amountDecisions.length - 1];
                 return (
                   <tr key={row.line.id}>
-                    <td className="border border-slate-300 px-2.5 py-2 text-center font-mono">
+                    <td className="border border-separator px-2.5 py-2 text-center tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="border border-slate-300 px-2.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                    <td className="border border-separator px-2.5 py-2 tabular-nums whitespace-nowrap">
                       {formatDateDMY(row.line.receiptDate)}
                     </td>
-                    <td className="border border-slate-300 px-2.5 py-2">
-                      <div className="font-semibold text-slate-900">{row.line.merchant}</div>
-                      <div className="text-slate-700">{row.line.description}</div>
+                    <td className="border border-separator px-2.5 py-2">
+                      <div className="font-semibold text-label">{row.line.merchant}</div>
+                      <div className="text-label-secondary">{row.line.description}</div>
                       {row.line.receiptNo && (
-                        <div className="font-mono text-[10px] text-slate-500">
+                        <div className="font-mono text-[12px] text-label-secondary">
                           Ref: {row.line.receiptNo} ({row.claimNo})
                         </div>
                       )}
                       {isAdjusted && (
-                        <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+                        <div className="mt-0.5 text-[12px] font-medium text-warning">
                           Claimed {formatRM(row.line.amount)}; approved {formatRM(effectiveAmount)}{' '}
                           ({latestDecision ? decisionOptionLabel(latestDecision.option) : 'adjusted'})
                         </div>
                       )}
                     </td>
-                    <td className="border border-slate-300 px-2.5 py-2 font-mono text-[11px] text-slate-800">
+                    <td className="border border-separator px-2.5 py-2 font-mono text-[12px] text-label">
                       {getGL(row.line.glAccountId)}
                     </td>
-                    <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums">
+                    <td className="border border-separator px-2.5 py-2 text-right tabular-nums">
                       {formatRM(row.line.sstAmount, false)}
                     </td>
-                    <td className="border border-slate-300 px-2.5 py-2 text-right font-mono font-medium tabular-nums">
+                    <td className="border border-separator px-2.5 py-2 text-right font-medium tabular-nums">
                       {formatRM(effectiveAmount, false)}
                     </td>
                   </tr>
@@ -330,17 +330,17 @@ export function PaymentVoucherView({
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-50 font-bold text-slate-950">
+              <tr className="bg-canvas font-bold text-label">
                 <td
                   colSpan={4}
-                  className="border border-slate-400 px-3 py-2.5 text-right uppercase tracking-wide"
+                  className="border border-separator px-3 py-2.5 text-right uppercase tracking-wide"
                 >
                   TOTAL (RM)
                 </td>
-                <td className="border border-slate-400 px-2.5 py-2.5 text-right font-mono tabular-nums">
+                <td className="border border-separator px-2.5 py-2.5 text-right tabular-nums">
                   {formatRM(pv.totalSst, false)}
                 </td>
-                <td className="border border-slate-400 px-2.5 py-2.5 text-right font-mono text-sm tabular-nums">
+                <td className="border border-separator px-2.5 py-2.5 text-right text-[14px] tabular-nums">
                   {formatRM(pv.totalAmount, false)}
                 </td>
               </tr>
@@ -349,97 +349,97 @@ export function PaymentVoucherView({
         </div>
 
         {/* Amount in Malaysian Ringgit Words */}
-        <div className="mb-5 rounded border border-slate-300 bg-slate-50 px-4 py-3 text-xs">
-          <span className="font-semibold text-slate-600 uppercase mr-2">Amount in Words:</span>
-          <span className="font-bold text-slate-950 tracking-wide">{pv.amountInWords}</span>
+        <div className="mb-5 rounded-[8px] border border-separator bg-canvas px-4 py-3 text-[12px]">
+          <span className="font-semibold text-label-secondary uppercase mr-2">Amount in Words:</span>
+          <span className="font-bold text-label tracking-wide">{pv.amountInWords}</span>
         </div>
 
         {/* Payment Details */}
-        <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded border border-slate-300 px-4 py-3 text-xs">
+        <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-[8px] border border-separator px-4 py-3 text-[12px]">
           <div>
-            <div className="text-slate-500">Payment Method</div>
-            <div className="font-semibold text-slate-900 mt-0.5">
+            <div className="text-label-secondary">Payment Method</div>
+            <div className="font-semibold text-label mt-0.5">
               {paymentMethodLabel(pv.paymentMethod)}
             </div>
           </div>
           <div>
-            <div className="text-slate-500">Bank Ref / Cheque No.</div>
-            <div className="font-mono font-semibold text-slate-900 mt-0.5">
+            <div className="text-label-secondary">Bank Ref / Cheque No.</div>
+            <div className="font-mono font-semibold text-label mt-0.5">
               {pv.paymentReference}
             </div>
           </div>
           <div>
-            <div className="text-slate-500">Paid Date &amp; Account</div>
-            <div className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+            <div className="text-label-secondary">Paid Date &amp; Account</div>
+            <div className="font-semibold text-label mt-0.5 tabular-nums">
               {formatDateDMY(pv.paidDate)}
             </div>
-            <div className="text-[11px] text-slate-600">{pv.payingBankAccount}</div>
+            <div className="text-[12px] text-label-secondary">{pv.payingBankAccount}</div>
           </div>
         </div>
 
         {/* Four Digital Approval Boxes */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-7 text-xs">
-          <div className="border border-slate-400 p-3 flex flex-col justify-between min-h-[104px]">
-            <div className="font-semibold text-slate-700 border-b border-slate-200 pb-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-7 text-[12px]">
+          <div className="border border-separator p-3 flex flex-col justify-between min-h-[110px]">
+            <div className="font-semibold text-label border-b border-separator/60 pb-1">
               Prepared by
             </div>
             <div className="py-2">
-              <div className="font-bold text-slate-950">{pv.preparedBy.name}</div>
-              <div className="text-[10px] text-slate-500">CFO Office</div>
+              <div className="font-bold text-label">{pv.preparedBy.name}</div>
+              <div className="text-[12px] text-label-secondary">CFO Office</div>
             </div>
-            <div className="border-t border-slate-200 pt-1">
-              <div className="text-[10px] font-semibold text-teal-900">Digitally approved</div>
-              <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+            <div className="border-t border-separator/60 pt-1">
+              <div className="text-[12px] font-semibold text-accent">Digitally approved</div>
+              <div className="text-[12px] text-label-secondary tabular-nums">
                 {formatDateTimeDMY(pv.preparedBy.timestamp)}
               </div>
             </div>
           </div>
 
-          <div className="border border-slate-400 p-3 flex flex-col justify-between min-h-[104px]">
-            <div className="font-semibold text-slate-700 border-b border-slate-200 pb-1">
+          <div className="border border-separator p-3 flex flex-col justify-between min-h-[110px]">
+            <div className="font-semibold text-label border-b border-separator/60 pb-1">
               Checked by
             </div>
             <div className="py-2">
-              <div className="font-bold text-slate-950">{pv.checkedBy.name}</div>
-              <div className="text-[10px] text-slate-500">{pv.checkedBy.roleLabel}</div>
+              <div className="font-bold text-label">{pv.checkedBy.name}</div>
+              <div className="text-[12px] text-label-secondary">{pv.checkedBy.roleLabel}</div>
             </div>
-            <div className="border-t border-slate-200 pt-1">
-              <div className="text-[10px] font-semibold text-teal-900">Digitally approved</div>
-              <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+            <div className="border-t border-separator/60 pt-1">
+              <div className="text-[12px] font-semibold text-accent">Digitally approved</div>
+              <div className="text-[12px] text-label-secondary tabular-nums">
                 {formatDateTimeDMY(pv.checkedBy.timestamp)}
               </div>
             </div>
           </div>
 
-          <div className="border border-slate-400 p-3 flex flex-col justify-between min-h-[104px]">
-            <div className="font-semibold text-slate-700 border-b border-slate-200 pb-1">
+          <div className="border border-separator p-3 flex flex-col justify-between min-h-[110px]">
+            <div className="font-semibold text-label border-b border-separator/60 pb-1">
               Approved by
             </div>
             <div className="py-2">
-              <div className="font-bold text-slate-950">{pv.approvedBy.name}</div>
-              <div className="text-[10px] text-slate-500">Group CFO</div>
+              <div className="font-bold text-label">{pv.approvedBy.name}</div>
+              <div className="text-[12px] text-label-secondary">Group CFO</div>
             </div>
-            <div className="border-t border-slate-200 pt-1">
-              <div className="text-[10px] font-semibold text-teal-900">Digitally approved</div>
-              <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+            <div className="border-t border-separator/60 pt-1">
+              <div className="text-[12px] font-semibold text-accent">Digitally approved</div>
+              <div className="text-[12px] text-label-secondary tabular-nums">
                 {formatDateTimeDMY(pv.approvedBy.timestamp)}
               </div>
             </div>
           </div>
 
-          <div className="border border-slate-400 p-3 flex flex-col justify-between min-h-[104px]">
-            <div className="font-semibold text-slate-700 border-b border-slate-200 pb-1">
+          <div className="border border-separator p-3 flex flex-col justify-between min-h-[110px]">
+            <div className="font-semibold text-label border-b border-separator/60 pb-1">
               Received by
             </div>
             <div className="py-2">
-              <div className="font-bold text-slate-950">{pv.receivedBy.name}</div>
-              <div className="text-[10px] text-slate-500">
-                Staff No. {pv.receivedBy.staffNo}
+              <div className="font-bold text-label">{pv.receivedBy.name}</div>
+              <div className="text-[12px] text-label-secondary">
+                Staff No. <span className="font-mono">{pv.receivedBy.staffNo}</span>
               </div>
             </div>
-            <div className="border-t border-slate-200 pt-1">
-              <div className="text-[10px] font-semibold text-teal-900">Digitally approved</div>
-              <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+            <div className="border-t border-separator/60 pt-1">
+              <div className="text-[12px] font-semibold text-accent">Digitally approved</div>
+              <div className="text-[12px] text-label-secondary tabular-nums">
                 {formatDateTimeDMY(pv.receivedBy.timestamp)}
               </div>
             </div>
@@ -447,12 +447,12 @@ export function PaymentVoucherView({
         </div>
 
         {/* Footer with QR Code */}
-        <footer className="flex items-center justify-between gap-4 border-t border-slate-300 pt-4 text-xs text-slate-600">
+        <footer className="flex items-center justify-between gap-4 border-t border-separator pt-4 text-[12px] text-label-secondary">
           <div>
-            <p className="font-medium text-slate-800">
+            <p className="font-medium text-label">
               This is a computer-generated voucher. No signature is required.
             </p>
-            <p className="mt-1 font-mono text-[11px] text-slate-500">
+            <p className="mt-1 font-mono text-[12px] text-label-secondary">
               Verification Ref: {pv.pvNo} · Claim ID: {pv.claimIds.join(', ')}
             </p>
           </div>

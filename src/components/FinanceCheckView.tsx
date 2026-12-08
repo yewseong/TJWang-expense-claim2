@@ -299,16 +299,16 @@ export function FinanceCheckView({
   const companyGLs = snapshot.glAccounts.filter((g) => g.companyId === glCompanyId);
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 md:space-y-8 pb-12">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">CFO Office Workspace</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="type-large-title text-label">CFO Office Workspace</h1>
+        <p className="mt-1.5 type-callout">
           Finance verification, GL coding, payment processing, Payment Vouchers, and bank detail verification across all TJ Wang companies.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 rounded-[12px] bg-fill p-1 max-w-full overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'check', label: `Finance Check (${financeCheckQueue.length})` },
@@ -325,10 +325,10 @@ export function FinanceCheckView({
               setTab(t.id);
               setNotice('');
             }}
-            className={`shrink-0 rounded-md px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+            className={`shrink-0 rounded-[8px] px-4 py-2 text-[14px] transition-colors whitespace-nowrap ${
               tab === t.id
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-surface text-label font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                : 'text-label-secondary hover:text-label'
             }`}
           >
             {t.label}
@@ -337,17 +337,21 @@ export function FinanceCheckView({
       </div>
 
       {notice && (
-        <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+        <div className="rounded-[18px] bg-info-tint px-5 py-4 text-[14px] text-accent">
           {notice}
         </div>
       )}
 
       {/* TAB 1: FINANCE CHECK QUEUE */}
       {tab === 'check' && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {financeCheckQueue.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Nothing waiting for your approval — no claims are currently waiting for Finance Check.
+            <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-2">
+              <CheckCircle2 className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+              <div className="type-headline text-label">All caught up</div>
+              <p className="type-callout">
+                Nothing waiting for your approval — no claims are currently waiting for Finance Check.
+              </p>
             </div>
           ) : (
             financeCheckQueue.map((claim) => {
@@ -370,33 +374,33 @@ export function FinanceCheckView({
               return (
                 <div
                   key={claim.id}
-                  className="rounded-lg border border-slate-200 bg-white overflow-hidden"
+                  className="apple-card overflow-hidden"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 sm:px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator/60 bg-canvas/50 px-5 py-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => onOpenClaim(claim.id)}
-                          className="font-mono text-sm font-bold text-teal-900 hover:underline"
+                          className="font-mono text-[14px] font-semibold text-accent hover:underline"
                         >
                           {claim.claimNo}
                         </button>
-                        <span className="text-sm font-semibold text-slate-900 break-words">
+                        <span className="text-[15px] font-semibold text-label break-words">
                           {claim.title}
                         </span>
                         <OverLimitQueueBadge count={overLimitLines.length} />
                         {isPartiallyApproved && <PartiallyApprovedBadge />}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5 break-words">
+                      <div className="text-[13px] text-label-secondary mt-0.5 break-words">
                         {emp?.fullName} · {comp?.name} ({comp?.pvPrefix}) · {dept?.name}
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-start sm:items-end gap-1 w-full sm:w-auto">
+                    <div className="flex flex-col items-start sm:items-end gap-1.5 w-full sm:w-auto">
                       <div className="flex flex-wrap items-center gap-2.5">
                         <div className="text-right mr-1">
-                          <span className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+                          <span className="text-[20px] font-semibold text-label tabular-nums">
                             {formatRM(
                               overLimitLines.length > 0 && claimDecisionValidation.valid
                                 ? claimDecisionValidation.approvedTotal
@@ -407,7 +411,7 @@ export function FinanceCheckView({
                             (overLimitLines.length > 0 &&
                               claimDecisionValidation.valid &&
                               claimDecisionValidation.approvedTotal < claim.totalAmount)) && (
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[12px] text-label-secondary tabular-nums">
                               Claimed {formatRM(claim.totalAmount)}
                             </div>
                           )}
@@ -415,31 +419,31 @@ export function FinanceCheckView({
                         <button
                           type="button"
                           onClick={() => setRejectTarget(claim)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          className="apple-btn-danger"
                         >
-                          <XCircle className="h-3.5 w-3.5" />
+                          <XCircle className="h-4 w-4" strokeWidth={1.75} />
                           Reject
                         </button>
                         <button
                           type="button"
                           onClick={() => setReturnTarget(claim)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                          className="apple-btn-warning"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
+                          <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
                           Return
                         </button>
                         <button
                           type="button"
                           disabled={overLimitLines.length > 0 && !claimDecisionValidation.valid}
                           onClick={() => setApproveTarget(claim)}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="apple-btn-primary"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                           Approve to Group CFO
                         </button>
                       </div>
                       {overLimitLines.length > 0 && !claimDecisionValidation.valid && (
-                        <div className="text-xs font-medium text-amber-900">
+                        <div className="text-[13px] font-medium text-warning">
                           {claimDecisionValidation.error}
                         </div>
                       )}
@@ -447,41 +451,48 @@ export function FinanceCheckView({
                   </div>
 
                   {/* Lines with side-by-side receipt & GL account editor */}
-                  <div className="divide-y divide-slate-200">
+                  <div className="divide-y divide-separator/60">
                     {claim.lines.map((line, idx) => {
                       const { isOverLimit } = getLineOverLimitInfo(line, snapshot.categories);
                       return (
                         <div
                           key={line.id}
-                          className={`grid grid-cols-1 lg:grid-cols-12 gap-5 p-5 ${
-                            isOverLimit ? 'border-l-4 border-l-amber-500' : ''
-                          }`}
+                          className="grid grid-cols-1 lg:grid-cols-12 gap-6 p-5 md:p-6"
                         >
                           <div className="lg:col-span-4">
                             <ReceiptPreview attachments={line.attachments} compact />
                           </div>
-                          <div className="lg:col-span-8 space-y-3">
+                          <div className="lg:col-span-8 space-y-3.5">
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
-                                <div className="text-sm font-bold text-slate-900 break-words">
-                                  Line {idx + 1}: {line.merchant}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[15px] font-semibold text-label break-words">
+                                    Line {idx + 1}: {line.merchant}
+                                  </span>
+                                  {isOverLimit && (
+                                    <span className="inline-flex items-center rounded-full bg-warning-tint px-2.5 py-0.5 text-[12px] font-medium text-warning">
+                                      Over limit
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="text-xs text-slate-600 mt-0.5 break-words">
+                                <div className="text-[13px] text-label-secondary mt-0.5 break-words">
                                   {line.description}
                                 </div>
                               </div>
                               <div className="text-right">
-                                <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                                <div className="text-[17px] font-semibold text-label tabular-nums">
                                   {formatRM(line.amount)}
                                 </div>
-                                <div className="font-mono text-xs text-slate-500">
+                                <div className="text-[12px] text-label-secondary tabular-nums">
                                   SST: {formatRM(line.sstAmount)} · {formatDateDMY(line.receiptDate)}
                                 </div>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                              <span>Receipt: {line.receiptNo || '—'}</span>
+                            <div className="flex flex-wrap items-center gap-2 text-[13px] text-label-secondary">
+                              <span>
+                                Receipt: <span className="font-mono text-label">{line.receiptNo || '—'}</span>
+                              </span>
                               <span>·</span>
                               <span>Category: {getCategory(line.categoryId)}</span>
                               {line.flags.map((f, fIdx) => (
@@ -498,13 +509,13 @@ export function FinanceCheckView({
                             />
 
                             {line.flags.length > 0 && (
-                              <div className="rounded border border-amber-200 bg-amber-50 p-2.5 space-y-1">
+                              <div className="rounded-[12px] bg-warning-tint p-3.5 space-y-1.5">
                                 {line.flags.map((f, fIdx) => (
                                   <div
                                     key={`${f.code}-${fIdx}`}
-                                    className="flex items-start gap-1.5 text-xs text-amber-950"
+                                    className="flex items-start gap-2 text-[13px] text-label"
                                   >
-                                    <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
+                                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
                                     <span>{f.plainText}</span>
                                   </div>
                                 ))}
@@ -513,7 +524,7 @@ export function FinanceCheckView({
 
                             {/* Editable GL Account dropdown (logged to audit trail) */}
                             <div className="pt-1">
-                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              <label className="block text-[13px] font-medium text-label mb-1.5">
                                 GL Account ({comp?.pvPrefix}) — changes are logged automatically
                               </label>
                               <select
@@ -536,7 +547,7 @@ export function FinanceCheckView({
                                     setBusy(false);
                                   }
                                 }}
-                                className="w-full max-w-md rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-mono disabled:opacity-50"
+                                className="apple-input max-w-md font-mono disabled:opacity-50"
                               >
                                 {compGLs.map((g) => (
                                   <option key={g.id} value={g.id}>
@@ -559,10 +570,14 @@ export function FinanceCheckView({
 
       {/* TAB 2: PAYMENT QUEUE (GROUPED BY EMPLOYEE + COMPANY) */}
       {tab === 'payment' && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {paymentGroups.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              No approved claims awaiting payment right now.
+            <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-2">
+              <Banknote className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+              <div className="type-headline text-label">No approved claims</div>
+              <p className="type-callout">
+                No approved claims awaiting payment right now.
+              </p>
             </div>
           ) : (
             paymentGroups.map((group) => {
@@ -583,20 +598,21 @@ export function FinanceCheckView({
               return (
                 <div
                   key={group.key}
-                  className="rounded-lg border border-slate-200 bg-white overflow-hidden"
+                  className="apple-card overflow-hidden"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 sm:px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator/60 bg-canvas/50 px-5 py-4">
                     <div className="min-w-0 flex-1">
-                      <div className="text-base font-bold text-slate-900">
+                      <div className="text-[17px] font-semibold text-label">
                         {emp?.fullName}{' '}
-                        <span className="font-mono text-xs font-normal text-slate-500">
+                        <span className="font-mono text-[13px] font-normal text-label-secondary">
                           ({emp?.icOrStaffNo})
                         </span>
                       </div>
-                      <div className="text-xs text-slate-600 mt-0.5 break-words">
-                        {comp?.name} · Verified Bank: {emp?.bankName} ({maskBankAccount(emp?.bankAccountNo)})
+                      <div className="text-[13px] text-label-secondary mt-0.5 break-words">
+                        {comp?.name} · Verified Bank: {emp?.bankName} (
+                        <span className="font-mono">{maskBankAccount(emp?.bankAccountNo)}</span>)
                         {emp?.bankDetailsStatus === 'PENDING_VERIFICATION' && (
-                          <span className="ml-2 font-semibold text-amber-800">
+                          <span className="ml-2 font-medium text-warning">
                             · Bank update pending verification
                           </span>
                         )}
@@ -611,9 +627,9 @@ export function FinanceCheckView({
                             groupSelected.length > 0 ? groupSelected : group.claims,
                           )
                         }
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+                        className="apple-btn-primary w-full sm:w-auto"
                       >
-                        <Banknote className="h-4 w-4 shrink-0" />
+                        <Banknote className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                         <span>
                           {groupSelected.length > 0
                             ? `Record Payment (${groupSelected.length} selected · ${formatRM(groupSelectedTotal)})`
@@ -623,7 +639,7 @@ export function FinanceCheckView({
                     </div>
                   </div>
 
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-separator/60">
                     {group.claims.map((c) => {
                       const checked = selectedPayClaimIds.includes(c.id);
                       const approvedAmt = c.approvedTotal ?? c.totalAmount;
@@ -631,7 +647,7 @@ export function FinanceCheckView({
                       return (
                         <div
                           key={c.id}
-                          className="flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 py-3 hover:bg-slate-50"
+                          className="flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-3 px-4 sm:px-5 py-3.5 hover:bg-fill/40 transition-colors"
                         >
                           <div className="flex items-start gap-2 min-w-0 flex-1">
                             <label className="min-h-[44px] min-w-[44px] -ml-1.5 -mt-1.5 flex items-center justify-center shrink-0 cursor-pointer">
@@ -640,7 +656,7 @@ export function FinanceCheckView({
                                 checked={checked}
                                 onChange={() => togglePayClaim(c)}
                                 aria-label={`Select claim ${c.claimNo} for payment`}
-                                className="h-5 w-5 rounded border-slate-300 text-teal-800"
+                                className="h-5 w-5 rounded accent-accent"
                               />
                             </label>
                             <div
@@ -648,28 +664,28 @@ export function FinanceCheckView({
                               onClick={() => togglePayClaim(c)}
                             >
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-xs font-bold text-slate-900">
+                                <span className="font-mono text-[13px] font-semibold text-label">
                                   {c.claimNo}
                                 </span>
-                                <span className="text-sm font-medium text-slate-800 break-words">
+                                <span className="text-[14px] font-medium text-label break-words">
                                   {c.title}
                                 </span>
                                 {isPartial && <PartiallyApprovedBadge />}
                               </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
+                              <div className="text-[12px] text-label-secondary mt-0.5 tabular-nums">
                                 Approved {formatDateDMY(c.lastActionAt)} · {c.lines.length} lines
                                 {isPartial && ` · Claimed ${formatRM(c.totalAmount)}`}
                               </div>
                             </div>
                           </div>
                           <div className="flex items-center justify-end gap-4 w-full sm:w-auto pl-11 sm:pl-0">
-                            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                            <span className="text-[15px] font-semibold text-label tabular-nums">
                               {formatRM(approvedAmt)}
                             </span>
                             <button
                               type="button"
                               onClick={() => onOpenClaim(c.id)}
-                              className="text-xs font-semibold text-teal-800 hover:underline shrink-0"
+                              className="text-[13px] font-medium text-accent hover:underline shrink-0"
                             >
                               View
                             </button>
@@ -687,47 +703,52 @@ export function FinanceCheckView({
 
       {/* TAB 3: PV REGISTER */}
       {tab === 'pvs' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <>
           {snapshot.paymentVouchers.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              No Payment Vouchers have been issued yet. Record a payment for an approved claim to issue a voucher.
+            <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-2">
+              <FileCheck2 className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+              <div className="type-headline text-label">No Payment Vouchers yet</div>
+              <p className="type-callout">
+                No Payment Vouchers have been issued yet. Record a payment for an approved claim to issue a voucher.
+              </p>
             </div>
           ) : (
             <>
               {/* Mobile PV Register Cards (<768px) */}
-              <div className="md:hidden divide-y divide-slate-200">
+              <div className="md:hidden space-y-3">
                 {snapshot.paymentVouchers.map((pv) => (
-                  <div key={pv.id} className="p-4 space-y-2.5">
+                  <div key={pv.id} className="apple-card p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-slate-900">
+                      <span className="font-mono text-[13px] font-medium text-label-secondary">
                         {pv.pvNo}
                       </span>
                       <span
-                        className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
+                        className={`inline-flex rounded-full px-3 py-1 text-[13px] font-medium ${
                           pv.status === 'ISSUED'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-red-200 bg-red-50 text-red-800'
+                            ? 'bg-success-tint text-success'
+                            : 'bg-danger-tint text-danger'
                         }`}
                       >
                         {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
                       </span>
                     </div>
 
-                    <div className="text-sm font-semibold text-slate-900 truncate">
+                    <div className="text-[15px] font-semibold text-label truncate">
                       {getUser(pv.employeeId)?.fullName}{' '}
-                      <span className="font-normal text-xs text-slate-500">
+                      <span className="font-normal text-[13px] text-label-secondary">
                         · {getCompany(pv.companyId)?.name}
                       </span>
                     </div>
 
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 text-xs text-slate-600">
+                      <div className="min-w-0 flex-1 text-[12px] text-label-secondary">
                         <div className="font-mono truncate">{pv.claimNos.join(', ')}</div>
-                        <div className="font-mono tabular-nums text-slate-500 mt-0.5">
-                          {formatDateDMY(pv.paidDate)} · {pv.paymentReference}
+                        <div className="tabular-nums mt-0.5">
+                          {formatDateDMY(pv.paidDate)} ·{' '}
+                          <span className="font-mono">{pv.paymentReference}</span>
                         </div>
                       </div>
-                      <div className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
+                      <div className="text-[19px] leading-[24px] font-semibold text-label tabular-nums shrink-0">
                         {formatRM(pv.totalAmount)}
                       </div>
                     </div>
@@ -736,9 +757,9 @@ export function FinanceCheckView({
                       <button
                         type="button"
                         onClick={() => onOpenPV(pv.id)}
-                        className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-info-tint px-4 py-2 text-[13px] font-medium text-accent hover:bg-info-tint/80"
                       >
-                        <FileCheck2 className="h-3.5 w-3.5" />
+                        <FileCheck2 className="h-4 w-4" strokeWidth={1.75} />
                         View / PDF
                       </button>
                       {pv.status === 'ISSUED' && (
@@ -752,7 +773,7 @@ export function FinanceCheckView({
                             setRepMethod(pv.paymentMethod);
                             setRepRef(`${pv.paymentReference}-R`);
                           }}
-                          className="rounded border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          className="rounded-full bg-danger-tint px-4 py-2 text-[13px] font-medium text-danger hover:bg-danger-tint/80"
                         >
                           Cancel PV
                         </button>
@@ -763,98 +784,102 @@ export function FinanceCheckView({
               </div>
 
               {/* Desktop PV Register Table (>=768px) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3">PV No.</th>
-                      <th className="px-4 py-3">Company</th>
-                      <th className="px-4 py-3">Payee</th>
-                      <th className="px-4 py-3">Claim Ref(s)</th>
-                      <th className="px-4 py-3">Paid Date / Ref</th>
-                      <th className="px-4 py-3 text-right">Total (RM)</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {snapshot.paymentVouchers.map((pv) => (
-                      <tr key={pv.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
-                          {pv.pvNo}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                          {getCompany(pv.companyId)?.name}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                          {getUser(pv.employeeId)?.fullName}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                          {pv.claimNos.join(', ')}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                          <div className="font-mono tabular-nums">{formatDateDMY(pv.paidDate)}</div>
-                          <div className="text-[11px] text-slate-500">{pv.paymentReference}</div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          {formatRM(pv.totalAmount)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
-                              pv.status === 'ISSUED'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : 'border-red-200 bg-red-50 text-red-800'
-                            }`}
-                          >
-                            {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right whitespace-nowrap space-x-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenPV(pv.id)}
-                            className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100"
-                          >
-                            <FileCheck2 className="h-3.5 w-3.5" />
-                            View / PDF
-                          </button>
-                          {pv.status === 'ISSUED' && (
+              <div className="hidden md:block apple-card overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[14px]">
+                    <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
+                      <tr>
+                        <th className="px-6 py-3.5 font-medium">PV No.</th>
+                        <th className="px-4 py-3.5 font-medium">Company</th>
+                        <th className="px-4 py-3.5 font-medium">Payee</th>
+                        <th className="px-4 py-3.5 font-medium">Claim Ref(s)</th>
+                        <th className="px-4 py-3.5 font-medium">Paid Date / Ref</th>
+                        <th className="px-4 py-3.5 text-right font-medium">Total (RM)</th>
+                        <th className="px-4 py-3.5 font-medium">Status</th>
+                        <th className="px-6 py-3.5 text-right font-medium">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-separator/60">
+                      {snapshot.paymentVouchers.map((pv) => (
+                        <tr key={pv.id} className="h-14 hover:bg-fill/50 transition-colors">
+                          <td className="px-6 py-3 font-mono text-[13px] font-semibold text-label whitespace-nowrap">
+                            {pv.pvNo}
+                          </td>
+                          <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap">
+                            {getCompany(pv.companyId)?.name}
+                          </td>
+                          <td className="px-4 py-3 font-medium text-label whitespace-nowrap">
+                            {getUser(pv.employeeId)?.fullName}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[13px] text-label-secondary whitespace-nowrap">
+                            {pv.claimNos.join(', ')}
+                          </td>
+                          <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap">
+                            <div className="tabular-nums">{formatDateDMY(pv.paidDate)}</div>
+                            <div className="font-mono text-[12px] text-label-secondary">
+                              {pv.paymentReference}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
+                            {formatRM(pv.totalAmount)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex rounded-full px-3 py-1 text-[13px] font-medium ${
+                                pv.status === 'ISSUED'
+                                  ? 'bg-success-tint text-success'
+                                  : 'bg-danger-tint text-danger'
+                              }`}
+                            >
+                              {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3 text-right whitespace-nowrap space-x-2">
                             <button
                               type="button"
-                              onClick={() => {
-                                setCancelPvTarget(pv);
-                                setCancelReason('');
-                                setCancelError('');
-                                setIssueReplacement(true);
-                                setRepMethod(pv.paymentMethod);
-                                setRepRef(`${pv.paymentReference}-R`);
-                              }}
-                              className="rounded border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                              onClick={() => onOpenPV(pv.id)}
+                              className="inline-flex items-center gap-1 rounded-full bg-info-tint px-3 py-1.5 text-[12px] font-medium text-accent hover:bg-info-tint/80"
                             >
-                              Cancel PV
+                              <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              View / PDF
                             </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            {pv.status === 'ISSUED' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCancelPvTarget(pv);
+                                  setCancelReason('');
+                                  setCancelError('');
+                                  setIssueReplacement(true);
+                                  setRepMethod(pv.paymentMethod);
+                                  setRepRef(`${pv.paymentReference}-R`);
+                                }}
+                                className="rounded-full bg-danger-tint px-3 py-1.5 text-[12px] font-medium text-danger hover:bg-danger-tint/80"
+                              >
+                                Cancel PV
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           )}
-        </div>
+        </>
       )}
 
       {/* TAB 4: GL ACCOUNTS & CATEGORY MAPPING */}
       {tab === 'gl' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="text-sm font-semibold text-slate-800">Company:</label>
+            <label className="text-[14px] font-medium text-label">Company:</label>
             <select
               value={glCompanyId}
               onChange={(e) => setGlCompanyId(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+              className="apple-input sm:!w-80"
             >
               {snapshot.companies.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -866,55 +891,55 @@ export function FinanceCheckView({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* GL Accounts CRUD */}
-            <div className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-              <h2 className="text-base font-semibold text-slate-900">
+            <div className="lg:col-span-7 apple-card p-5 md:p-6 space-y-4">
+              <h2 className="type-headline text-label">
                 Chart of GL Accounts — {getCompany(glCompanyId)?.name}
               </h2>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 <input
                   type="text"
                   value={newGlCode}
                   onChange={(e) => setNewGlCode(e.target.value)}
                   placeholder="Code (e.g. 6450)"
-                  className="w-full sm:w-32 rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input sm:!w-36 font-mono"
                 />
                 <input
                   type="text"
                   value={newGlName}
                   onChange={(e) => setNewGlName(e.target.value)}
                   placeholder="Account Name (e.g. Audit Software Fees)"
-                  className="w-full sm:flex-1 sm:min-w-[200px] rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="apple-input sm:flex-1 sm:min-w-[200px]"
                 />
                 <button
                   type="button"
                   onClick={handleAddGL}
-                  className="inline-flex items-center gap-1 rounded-md bg-teal-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-teal-950 shrink-0"
+                  className="apple-btn-primary shrink-0"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" strokeWidth={1.75} />
                   Add GL
                 </button>
               </div>
 
-              <div className="divide-y divide-slate-100 border-t border-slate-200">
+              <div className="divide-y divide-separator/60 border-t border-separator/60 pt-1">
                 {companyGLs.map((g) => (
                   <div
                     key={g.id}
-                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    className="flex items-center justify-between gap-3 py-3 text-[14px]"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="font-mono font-semibold text-slate-900 shrink-0">{g.code}</span>
-                      <span className={`truncate ${g.active ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                      <span className="font-mono font-semibold text-label shrink-0">{g.code}</span>
+                      <span className={`truncate ${g.active ? 'text-label' : 'text-label-tertiary line-through'}`}>
                         {g.name}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleToggleGLActive(g)}
-                      className={`shrink-0 rounded border px-2.5 py-1 text-xs font-medium ${
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium ${
                         g.active
-                          ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                          : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          ? 'bg-fill text-label hover:bg-separator/60'
+                          : 'bg-success-tint text-success'
                       }`}
                     >
                       {g.active ? 'Deactivate' : 'Reactivate'}
@@ -925,18 +950,18 @@ export function FinanceCheckView({
             </div>
 
             {/* Category -> Default GL Mapping */}
-            <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-              <h2 className="text-base font-semibold text-slate-900">
+            <div className="lg:col-span-5 apple-card p-5 md:p-6 space-y-4">
+              <h2 className="type-headline text-label">
                 Category → Default GL Mapping
               </h2>
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 {snapshot.categories.map((cat) => {
                   const mapped = snapshot.categoryGlMappings.find(
                     (m) => m.companyId === glCompanyId && m.categoryId === cat.id,
                   );
                   return (
-                    <div key={cat.id} className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-700">
+                    <div key={cat.id} className="space-y-1.5">
+                      <label className="block text-[13px] font-medium text-label">
                         {cat.name}
                       </label>
                       <select
@@ -961,7 +986,7 @@ export function FinanceCheckView({
                             setBusy(false);
                           }
                         }}
-                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono disabled:opacity-50"
+                        className="apple-input font-mono disabled:opacity-50"
                       >
                         {companyGLs
                           .filter((g) => g.active)
@@ -984,44 +1009,48 @@ export function FinanceCheckView({
       {tab === 'bank' && (
         <div className="space-y-4">
           {pendingBankUsers.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              No pending employee bank detail changes to verify.
+            <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-2">
+              <ShieldCheck className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+              <div className="type-headline text-label">No pending bank changes</div>
+              <p className="type-callout">
+                No pending employee bank detail changes to verify.
+              </p>
             </div>
           ) : (
             pendingBankUsers.map((u) => (
               <div
                 key={u.id}
-                className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="apple-card p-5 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                <div className="space-y-2 min-w-0 flex-1">
+                <div className="space-y-3 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <ShieldCheck className="h-5 w-5 text-amber-700 shrink-0" />
-                    <span className="text-base font-bold text-slate-900">
-                      {u.fullName} ({u.icOrStaffNo})
+                    <ShieldCheck className="h-5 w-5 text-warning shrink-0" strokeWidth={1.75} />
+                    <span className="text-[17px] font-semibold text-label">
+                      {u.fullName} (<span className="font-mono text-[14px]">{u.icOrStaffNo}</span>)
                     </span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-[13px] text-label-secondary">
                       {getCompany(u.companyId)?.name}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                      <div className="font-semibold text-slate-500 mb-1">Current Verified</div>
-                      <div className="text-slate-900 font-medium">{u.bankName}</div>
-                      <div className="text-slate-700">{u.bankAccountHolder}</div>
-                      <div className="font-mono text-slate-800">{u.bankAccountNo}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
+                    <div className="rounded-[12px] bg-canvas p-3.5">
+                      <div className="type-caption text-label-secondary mb-1">Current Verified</div>
+                      <div className="text-label font-medium">{u.bankName}</div>
+                      <div className="text-label-secondary">{u.bankAccountHolder}</div>
+                      <div className="font-mono text-label mt-0.5">{u.bankAccountNo}</div>
                     </div>
                     {u.pendingBankDetails && (
-                      <div className="rounded border border-amber-300 bg-amber-50 p-3">
-                        <div className="font-semibold text-amber-900 mb-1">
+                      <div className="rounded-[12px] bg-warning-tint p-3.5">
+                        <div className="type-caption font-semibold text-warning mb-1">
                           Requested ({formatDateTimeDMY(u.pendingBankDetails.requestedAt)})
                         </div>
-                        <div className="text-slate-900 font-medium">
+                        <div className="text-label font-medium">
                           {u.pendingBankDetails.bankName}
                         </div>
-                        <div className="text-slate-700">
+                        <div className="text-label-secondary">
                           {u.pendingBankDetails.bankAccountHolder}
                         </div>
-                        <div className="font-mono text-slate-900 font-semibold">
+                        <div className="font-mono text-label font-semibold mt-0.5">
                           {u.pendingBankDetails.bankAccountNo}
                         </div>
                       </div>
@@ -1033,17 +1062,17 @@ export function FinanceCheckView({
                   <button
                     type="button"
                     onClick={() => handleVerifyBankChange(u, false)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                    className="apple-btn-danger"
                   >
-                    <XCircle className="h-4 w-4" />
+                    <XCircle className="h-4 w-4" strokeWidth={1.75} />
                     Decline
                   </button>
                   <button
                     type="button"
                     onClick={() => handleVerifyBankChange(u, true)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950"
+                    className="apple-btn-primary"
                   >
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                     Approve Bank Change
                   </button>
                 </div>
@@ -1146,27 +1175,31 @@ export function FinanceCheckView({
         onClose={() => setRejectTarget(null)}
       />
 
-      {/* Record Payment Modal */}
+      {/* Record Payment Modal (Bottom Sheet on Phone, Centered Sheet on Desktop) */}
       {payModalOpen && selectedPayClaims.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm md:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[24px] md:rounded-[24px] bg-surface shadow-2xl pb-safe">
+            <div className="md:hidden flex justify-center pt-3">
+              <span className="h-1 w-10 rounded-full bg-separator" aria-hidden="true" />
+            </div>
+
+            <div className="border-b border-separator/60 px-6 py-4">
+              <h3 className="type-headline text-label">
                 Record Payment &amp; Issue Payment Voucher
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5 break-words">
+              <p className="text-[13px] text-label-secondary mt-0.5 break-words">
                 {getUser(selectedPayClaims[0].employeeId)?.fullName} ·{' '}
                 {getCompany(selectedPayClaims[0].companyId)?.name} ·{' '}
-                {selectedPayClaims.map((c) => c.claimNo).join(', ')}
+                <span className="font-mono">{selectedPayClaims.map((c) => c.claimNo).join(', ')}</span>
               </p>
             </div>
 
-            <div className="p-5 space-y-4">
-              <div className="rounded-md bg-slate-50 border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-slate-700">
+            <div className="p-6 space-y-4">
+              <div className="rounded-[12px] bg-canvas px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[14px] font-medium text-label">
                   Total Payment ({selectedPayClaims.length} claim{selectedPayClaims.length > 1 ? 's' : ''})
                 </span>
-                <span className="font-mono text-lg font-bold text-teal-900 tabular-nums">
+                <span className="text-[20px] font-semibold text-accent tabular-nums">
                   {formatRM(
                     selectedPayClaims.reduce(
                       (s, c) => s + (c.approvedTotal ?? c.totalAmount),
@@ -1178,24 +1211,24 @@ export function FinanceCheckView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     Payment Date *
                   </label>
                   <input
                     type="date"
                     value={payDate}
                     onChange={(e) => setPayDate(e.target.value)}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                    className="apple-input tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
                     Payment Method *
                   </label>
                   <select
                     value={payMethod}
                     onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="apple-input"
                   >
                     <option value="IBG_DUITNOW">{paymentMethodLabel('IBG_DUITNOW')}</option>
                     <option value="CHEQUE">{paymentMethodLabel('CHEQUE')}</option>
@@ -1205,7 +1238,7 @@ export function FinanceCheckView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[14px] font-medium text-label mb-1.5">
                   Bank Reference / DuitNow ID / Cheque No. *
                 </label>
                 <input
@@ -1216,18 +1249,18 @@ export function FinanceCheckView({
                     setPayError('');
                   }}
                   placeholder="e.g. DUITNOW-20261206-8821 or CHQ-441209"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[14px] font-medium text-label mb-1.5">
                   Paying Company Bank Account *
                 </label>
                 <select
                   value={payingBank}
                   onChange={(e) => setPayingBank(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="apple-input"
                 >
                   {(getCompany(selectedPayClaims[0].companyId)?.bankAccounts || []).map((ba) => (
                     <option key={ba} value={ba}>
@@ -1238,17 +1271,17 @@ export function FinanceCheckView({
               </div>
 
               {payError && (
-                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[13px] text-danger">
                   {payError}
                 </div>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3 rounded-b-lg">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-separator/60 bg-canvas/50 px-6 py-4 rounded-b-[24px]">
               <button
                 type="button"
                 onClick={() => setPayModalOpen(false)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+                className="apple-btn-secondary"
               >
                 Cancel
               </button>
@@ -1256,7 +1289,7 @@ export function FinanceCheckView({
                 type="button"
                 disabled={busy}
                 onClick={handleConfirmPayment}
-                className="rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                className="apple-btn-primary"
               >
                 {busy ? 'Saving...' : 'Confirm Payment & Generate PV'}
               </button>
@@ -1265,22 +1298,26 @@ export function FinanceCheckView({
         </div>
       )}
 
-      {/* Cancel PV Modal */}
+      {/* Cancel PV Modal (Bottom Sheet on Phone, Centered Sheet on Desktop) */}
       {cancelPvTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-bold text-slate-900">
-                Cancel Payment Voucher {cancelPvTarget.pvNo}
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm md:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[24px] md:rounded-[24px] bg-surface shadow-2xl pb-safe">
+            <div className="md:hidden flex justify-center pt-3">
+              <span className="h-1 w-10 rounded-full bg-separator" aria-hidden="true" />
+            </div>
+
+            <div className="border-b border-separator/60 px-6 py-4">
+              <h3 className="type-headline text-label">
+                Cancel Payment Voucher <span className="font-mono">{cancelPvTarget.pvNo}</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-[13px] text-label-secondary mt-0.5">
                 Cancelled PV numbers are never reused and remain permanently in the register.
               </p>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[14px] font-medium text-label mb-1.5">
                   Cancellation Reason *
                 </label>
                 <textarea
@@ -1288,30 +1325,30 @@ export function FinanceCheckView({
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="e.g. Wrong cheque number recorded / IBG bounced"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="apple-textarea"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-[14px] font-medium text-label cursor-pointer">
                 <input
                   type="checkbox"
                   checked={issueReplacement}
                   onChange={(e) => setIssueReplacement(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-teal-800"
+                  className="h-4 w-4 rounded accent-accent"
                 />
                 <span>Issue a new replacement Payment Voucher immediately</span>
               </label>
 
               {issueReplacement && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-[12px] bg-canvas p-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-[13px] font-medium text-label mb-1.5">
                       Replacement Method
                     </label>
                     <select
                       value={repMethod}
                       onChange={(e) => setRepMethod(e.target.value as PaymentMethod)}
-                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      className="apple-input"
                     >
                       <option value="IBG_DUITNOW">IBG / DuitNow</option>
                       <option value="CHEQUE">Cheque</option>
@@ -1319,31 +1356,31 @@ export function FinanceCheckView({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-[13px] font-medium text-label mb-1.5">
                       New Payment Reference
                     </label>
                     <input
                       type="text"
                       value={repRef}
                       onChange={(e) => setRepRef(e.target.value)}
-                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                      className="apple-input font-mono"
                     />
                   </div>
                 </div>
               )}
 
               {cancelError && (
-                <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[13px] text-danger">
                   {cancelError}
                 </div>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3 rounded-b-lg">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-separator/60 bg-canvas/50 px-6 py-4 rounded-b-[24px]">
               <button
                 type="button"
                 onClick={() => setCancelPvTarget(null)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+                className="apple-btn-secondary"
               >
                 Close
               </button>
@@ -1351,7 +1388,7 @@ export function FinanceCheckView({
                 type="button"
                 disabled={busy || !cancelReason.trim()}
                 onClick={handleConfirmCancelPV}
-                className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-40"
+                className="apple-btn-danger"
               >
                 {busy ? 'Cancelling...' : 'Confirm Cancel PV'}
               </button>

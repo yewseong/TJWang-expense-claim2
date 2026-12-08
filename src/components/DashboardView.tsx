@@ -1,4 +1,4 @@
-import { ArrowRight, AlertTriangle, FilePlus2 } from 'lucide-react';
+import { ArrowRight, AlertTriangle, FilePlus2, FileText } from 'lucide-react';
 import type { Claim, PortalDatabase, User } from '../types';
 import { formatDateDMY, formatRM } from '../domain/formatters';
 import {
@@ -73,16 +73,17 @@ export function DashboardView({
   const dept = snapshot.departments.find((d) => d.id === currentUser.departmentId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 md:space-y-12">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="type-large-title text-label">
             Welcome, {currentUser.fullName}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {dept?.name || 'Staff'} · Staff No. {currentUser.icOrStaffNo} · Approval threshold:{' '}
-            <span className="font-mono font-medium text-slate-800">
+          <p className="mt-1.5 type-callout">
+            {dept?.name || 'Staff'} · Staff No.{' '}
+            <span className="font-mono text-label">{currentUser.icOrStaffNo}</span> · Approval threshold:{' '}
+            <span className="font-medium tabular-nums text-label">
               {formatRM(snapshot.settings.approvalThreshold)}
             </span>
           </p>
@@ -91,23 +92,23 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('new_claim')}
-          className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 shrink-0"
+          className="apple-btn-primary shrink-0"
         >
-          <FilePlus2 className="h-4 w-4" />
+          <FilePlus2 className="h-4 w-4" strokeWidth={1.75} />
           Submit New Expense Claim
         </button>
       </div>
 
       {/* Returned claims callout if any */}
       {myReturned.length > 0 && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-[18px] bg-warning-tint px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-amber-950">
+              <div className="text-[15px] font-semibold text-warning">
                 You have {myReturned.length} returned claim{myReturned.length > 1 ? 's' : ''} needing correction
               </div>
-              <div className="text-xs text-amber-900 mt-0.5 break-words">
+              <div className="text-[13px] text-label mt-0.5 break-words">
                 {myReturned.map((c) => `${c.claimNo} (${c.title})`).join(', ')}
               </div>
             </div>
@@ -115,7 +116,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onEditClaim(myReturned[0].id)}
-            className="rounded-md bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 whitespace-nowrap"
+            className="apple-btn-warning shrink-0"
           >
             Fix &amp; Resubmit
           </button>
@@ -124,30 +125,30 @@ export function DashboardView({
 
       {/* Pending bank details banner */}
       {currentUser.bankDetailsStatus === 'PENDING_VERIFICATION' && (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-5 py-3.5 text-sm text-sky-900">
+        <div className="rounded-[18px] bg-info-tint px-5 py-4 text-[14px] text-accent">
           Your updated bank details are awaiting CFO Office verification. Reimbursements will use your verified account until approved.
         </div>
       )}
 
-      {/* Role-Based Action Queues */}
+      {/* Role-Based Action Queues & Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {canAccessGroupCfoQueue(currentUser, snapshot.claims) && (
           <button
             type="button"
             onClick={() => onNavigate('group_cfo')}
-            className="rounded-lg border border-indigo-200 bg-white p-5 text-left hover:border-indigo-400 transition-colors"
+            className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
           >
-            <div className="text-xs font-medium text-indigo-700">Waiting for Group CFO</div>
-            <div className="mt-2 flex items-baseline justify-between">
-              <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+            <div className="type-caption text-label-secondary">Waiting for Group CFO</div>
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                 {cfoWaiting.length}
               </span>
-              <span className="font-mono text-sm font-semibold text-indigo-900 tabular-nums">
+              <span className="text-[15px] font-medium text-label-secondary tabular-nums">
                 {formatRM(cfoWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
               </span>
             </div>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-800">
-              Open CFO Approval Queue <ArrowRight className="h-3.5 w-3.5" />
+            <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+              Open CFO Approval Queue <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </div>
           </button>
         )}
@@ -156,23 +157,23 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('approvals')}
-            className="rounded-lg border border-amber-200 bg-white p-5 text-left hover:border-amber-400 transition-colors"
+            className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
           >
-            <div className="text-xs font-medium text-amber-800">
+            <div className="type-caption text-label-secondary">
               {hasRole(currentUser, 'COMPANY_HEAD')
                 ? 'Company Head Approvals'
                 : 'Department HOD Approvals'}
             </div>
-            <div className="mt-2 flex items-baseline justify-between">
-              <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                 {hodOrHeadWaiting.length}
               </span>
-              <span className="font-mono text-sm font-semibold text-slate-700 tabular-nums">
+              <span className="text-[15px] font-medium text-label-secondary tabular-nums">
                 {formatRM(hodOrHeadWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
               </span>
             </div>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800">
-              Review pending claims <ArrowRight className="h-3.5 w-3.5" />
+            <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+              Review pending claims <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </div>
           </button>
         )}
@@ -182,41 +183,41 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('finance_office')}
-              className="rounded-lg border border-teal-200 bg-white p-5 text-left hover:border-teal-500 transition-colors"
+              className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
             >
-              <div className="text-xs font-medium text-teal-800">Finance Check Queue</div>
-              <div className="mt-2 flex items-baseline justify-between">
-                <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+              <div className="type-caption text-label-secondary">Finance Check Queue</div>
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                   {financeCheckWaiting.length}
                 </span>
-                <span className="font-mono text-sm font-semibold text-slate-700 tabular-nums">
+                <span className="text-[15px] font-medium text-label-secondary tabular-nums">
                   {formatRM(financeCheckWaiting.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
                 </span>
               </div>
-              <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800">
-                Verify receipts &amp; GL <ArrowRight className="h-3.5 w-3.5" />
+              <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+                Verify receipts &amp; GL <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('finance_office')}
-              className="rounded-lg border border-emerald-200 bg-white p-5 text-left hover:border-emerald-400 transition-colors"
+              className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
             >
-              <div className="text-xs font-medium text-emerald-800">
+              <div className="type-caption text-label-secondary">
                 Approved — Ready to Pay
               </div>
-              <div className="mt-2 flex items-baseline justify-between">
-                <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                   {approvedUnpaid.length}
                 </span>
-                <span className="font-mono text-sm font-semibold text-emerald-900 tabular-nums">
+                <span className="text-[15px] font-medium text-success tabular-nums">
                   {formatRM(approvedUnpaid.reduce((s, c) => s + (c.approvedTotal ?? c.totalAmount), 0))}
                 </span>
               </div>
-              <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
+              <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
                 Record payment &amp; issue PV ({bankChangesPending.length} bank req)
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
               </div>
             </button>
           </>
@@ -226,85 +227,87 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('admin')}
-            className="rounded-lg border border-slate-200 bg-white p-5 text-left hover:border-teal-700 transition-colors"
+            className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
           >
-            <div className="text-xs font-medium text-slate-600">Pending Staff Sign-Ups</div>
-            <div className="mt-2 flex items-baseline justify-between">
-              <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+            <div className="type-caption text-label-secondary">Pending Staff Sign-Ups</div>
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                 {pendingSignups.length}
               </span>
-              <span className="text-xs text-slate-500">Admin Console</span>
+              <span className="type-caption text-label-secondary">Admin Console</span>
             </div>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800">
-              Approve accounts &amp; settings <ArrowRight className="h-3.5 w-3.5" />
+            <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+              Approve accounts &amp; settings <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </div>
           </button>
         )}
 
         {/* Personal Claims Metrics */}
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">My Active Claims</div>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+        <div className="apple-card p-5 md:p-6">
+          <div className="type-caption text-label-secondary">My Active Claims</div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
               {myInProgress.length}
             </span>
-            <span className="text-xs text-slate-500">
+            <span className="type-caption text-label-secondary tabular-nums">
               {myDrafts.length} draft · {myReturned.length} returned
             </span>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('my_claims')}
-            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800 hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
           >
-            View my claims <ArrowRight className="h-3.5 w-3.5" />
+            View my claims <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">My Reimbursed (YTD)</div>
-          <div className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+        <div className="apple-card p-5 md:p-6">
+          <div className="type-caption text-label-secondary">My Reimbursed (YTD)</div>
+          <div className="mt-2 text-[28px] leading-[34px] md:text-[34px] md:leading-[40px] font-semibold text-label tabular-nums">
             {formatRM(myPaidTotal)}
           </div>
-          <div className="mt-3 text-xs text-slate-500">
+          <div className="mt-3 type-caption text-label-secondary tabular-nums">
             {myClaims.filter((c) => c.status === 'PAID').length} paid claim(s)
           </div>
         </div>
       </div>
 
-      {/* Recent Visible Claims Table */}
-      <div className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-semibold text-slate-900 min-w-0">
+      {/* Recent Visible Claims */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="type-title text-label min-w-0">
             Recent Claims in Your Scope ({visibleClaims.length})
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('my_claims')}
-            className="text-xs font-semibold text-teal-800 hover:underline shrink-0"
+            className="text-[14px] font-medium text-accent hover:underline shrink-0"
           >
             View all
           </button>
         </div>
 
         {visibleClaims.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <div className="text-sm text-slate-500">
-              No claims yet — tap New Claim to start.
+          <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-3">
+            <FileText className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+            <div className="space-y-1">
+              <div className="type-headline text-label">No claims yet</div>
+              <p className="type-callout">Tap New Claim to start submitting expenses.</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('new_claim')}
-              className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-950"
+              className="apple-btn-primary mt-1"
             >
-              <FilePlus2 className="h-4 w-4" />
+              <FilePlus2 className="h-4 w-4" strokeWidth={1.75} />
               New Claim
             </button>
           </div>
         ) : (
           <>
-            {/* Mobile Card List (<768px) */}
-            <div className="md:hidden divide-y divide-slate-200">
+            {/* Mobile Card List (<768px) — standalone white cards with 12px gap */}
+            <div className="md:hidden space-y-3">
               {visibleClaims.slice(0, 8).map((c) => {
                 const flagCount = c.lines.reduce((s, l) => s + l.flags.length, 0);
                 const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
@@ -332,11 +335,11 @@ export function DashboardView({
                         onOpenClaim(c.id);
                       }
                     }}
-                    className="p-4 space-y-2 cursor-pointer active:bg-slate-50"
+                    className="apple-card p-4 space-y-2.5 cursor-pointer active:scale-[0.99] transition-transform duration-150"
                   >
                     {/* Row 1: claim no + status */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-slate-700">
+                      <span className="font-mono text-[13px] font-medium text-label-secondary">
                         {c.claimNo}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -346,9 +349,9 @@ export function DashboardView({
                     </div>
 
                     {/* Row 2: claimant + company/dept */}
-                    <div className="text-sm font-semibold text-slate-900 truncate">
+                    <div className="text-[15px] font-semibold text-label truncate">
                       {getUserName(c.employeeId)}{' '}
-                      <span className="font-normal text-xs text-slate-500">
+                      <span className="font-normal text-[13px] text-label-secondary">
                         · {getCompanyPrefix(c.companyId)}
                         {deptName ? ` · ${deptName}` : ''}
                       </span>
@@ -357,18 +360,18 @@ export function DashboardView({
                     {/* Row 3: title + line count + right-aligned amount */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm text-slate-800 truncate">{c.title}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">
+                        <div className="text-[14px] text-label truncate">{c.title}</div>
+                        <div className="text-[12px] text-label-secondary mt-0.5 tabular-nums">
                           {c.lines.length} line{c.lines.length > 1 ? 's' : ''} ·{' '}
                           {formatDateDMY(c.submittedAt || c.createdAt)}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                        <div className="text-[19px] leading-[24px] font-semibold text-label tabular-nums">
                           {formatRM(c.totalAmount)}
                         </div>
                         {isPartiallyApproved && (
-                          <div className="font-mono text-[11px] font-medium text-amber-800 tabular-nums">
+                          <div className="text-[12px] font-medium text-warning tabular-nums">
                             Appr. {formatRM(c.approvedTotal)}
                           </div>
                         )}
@@ -377,12 +380,12 @@ export function DashboardView({
 
                     {/* Full-width warning strip */}
                     {hasWarningStrip && (
-                      <div className="w-full rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 flex flex-wrap items-center gap-2 text-xs text-amber-950">
+                      <div className="w-full rounded-[12px] bg-warning-tint px-3 py-2 flex flex-wrap items-center gap-2 text-[12px] text-warning">
                         {isInApprovalStage && overLimitCount > 0 && (
                           <OverLimitQueueBadge count={overLimitCount} />
                         )}
                         {flagCount > 0 && (
-                          <span className="font-medium text-amber-900">
+                          <span className="font-medium text-warning">
                             {flagCount} policy flag{flagCount > 1 ? 's' : ''}
                           </span>
                         )}
@@ -394,92 +397,96 @@ export function DashboardView({
             </div>
 
             {/* Desktop Table (>=768px) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                  <tr>
-                    <th className="px-5 py-3">Claim No.</th>
-                    <th className="px-4 py-3">Staff / Entity</th>
-                    <th className="px-4 py-3">Title</th>
-                    <th className="px-4 py-3">Submitted</th>
-                    <th className="px-4 py-3 text-right">Total (RM)</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {visibleClaims.slice(0, 8).map((c) => {
-                    const flagCount = c.lines.reduce((s, l) => s + l.flags.length, 0);
-                    const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
-                    const isInApprovalStage = [
-                      'PENDING_HOD',
-                      'PENDING_COMPANY_HEAD',
-                      'FINANCE_CHECK',
-                      'PENDING_CFO',
-                    ].includes(c.status);
-                    const isPartiallyApproved =
-                      (c.approvedTotal ?? c.totalAmount) < c.totalAmount && c.status !== 'REJECTED';
-                    return (
-                      <tr
-                        key={c.id}
-                        onClick={() => onOpenClaim(c.id)}
-                        className="cursor-pointer hover:bg-slate-50 transition-colors"
-                      >
-                        <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                          {c.claimNo}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-medium text-slate-900">
-                            {getUserName(c.employeeId)}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {getCompanyPrefix(c.companyId)}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="text-slate-800 max-w-xs truncate">{c.title}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            {isInApprovalStage && overLimitCount > 0 && (
-                              <OverLimitQueueBadge count={overLimitCount} />
-                            )}
-                            {flagCount > 0 && (
-                              <span className="text-xs text-amber-700 font-medium">
-                                {flagCount} check flag{flagCount > 1 ? 's' : ''}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
-                          {formatDateDMY(c.submittedAt || c.createdAt)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap tabular-nums">
-                          <div>{formatRM(c.totalAmount)}</div>
-                          {isPartiallyApproved && (
-                            <div className="text-[11px] font-medium text-amber-800">
-                              Appr. {formatRM(c.approvedTotal)}
+            <div className="hidden md:block apple-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[14px]">
+                  <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
+                    <tr>
+                      <th className="px-6 py-3.5 font-medium">Claim No.</th>
+                      <th className="px-4 py-3.5 font-medium">Staff / Entity</th>
+                      <th className="px-4 py-3.5 font-medium">Title</th>
+                      <th className="px-4 py-3.5 font-medium">Submitted</th>
+                      <th className="px-4 py-3.5 text-right font-medium">Total (RM)</th>
+                      <th className="px-4 py-3.5 font-medium">Status</th>
+                      <th className="px-6 py-3.5 text-right font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-separator/60">
+                    {visibleClaims.slice(0, 8).map((c) => {
+                      const flagCount = c.lines.reduce((s, l) => s + l.flags.length, 0);
+                      const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
+                      const isInApprovalStage = [
+                        'PENDING_HOD',
+                        'PENDING_COMPANY_HEAD',
+                        'FINANCE_CHECK',
+                        'PENDING_CFO',
+                      ].includes(c.status);
+                      const isPartiallyApproved =
+                        (c.approvedTotal ?? c.totalAmount) < c.totalAmount && c.status !== 'REJECTED';
+                      return (
+                        <tr
+                          key={c.id}
+                          onClick={() => onOpenClaim(c.id)}
+                          className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
+                        >
+                          <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                            {c.claimNo}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-medium text-label">
+                              {getUserName(c.employeeId)}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge status={c.status} />
-                            {isPartiallyApproved && <PartiallyApprovedBadge />}
-                          </div>
-                        </td>
-                        <td className="px-5 py-3 text-right whitespace-nowrap">
-                          <span className="text-xs font-semibold text-teal-800">
-                            {canActOnClaim(currentUser, c) ? 'Review' : 'Open'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            <div className="text-[12px] text-label-secondary">
+                              {getCompanyPrefix(c.companyId)}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="text-label max-w-xs truncate">{c.title}</div>
+                            {(isInApprovalStage && overLimitCount > 0) || flagCount > 0 ? (
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                {isInApprovalStage && overLimitCount > 0 && (
+                                  <OverLimitQueueBadge count={overLimitCount} />
+                                )}
+                                {flagCount > 0 && (
+                                  <span className="text-[12px] text-warning font-medium">
+                                    {flagCount} check flag{flagCount > 1 ? 's' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap tabular-nums">
+                            {formatDateDMY(c.submittedAt || c.createdAt)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-label whitespace-nowrap tabular-nums">
+                            <div>{formatRM(c.totalAmount)}</div>
+                            {isPartiallyApproved && (
+                              <div className="text-[12px] font-medium text-warning">
+                                Appr. {formatRM(c.approvedTotal)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge status={c.status} />
+                              {isPartiallyApproved && <PartiallyApprovedBadge />}
+                            </div>
+                          </td>
+                          <td className="px-6 py-3 text-right whitespace-nowrap">
+                            <span className="text-[13px] font-medium text-accent">
+                              {canActOnClaim(currentUser, c) ? 'Review' : 'Open'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 }

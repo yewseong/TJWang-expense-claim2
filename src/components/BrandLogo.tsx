@@ -17,7 +17,7 @@ export function BrandLogo({ height = 32, className = '' }: BrandLogoProps) {
   if (failed) {
     return (
       <span
-        className={`font-bold text-slate-900 tracking-tight whitespace-nowrap leading-none ${
+        className={`font-bold text-label tracking-tight whitespace-nowrap leading-none ${
           height === 48 ? 'text-xl' : height === 32 ? 'text-base' : 'text-sm'
         } ${className}`}
       >

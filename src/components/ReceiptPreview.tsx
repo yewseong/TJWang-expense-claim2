@@ -19,11 +19,11 @@ function AttachmentCard({
   if (loading) {
     return (
       <div
-        className={`flex flex-col items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-500 ${
+        className={`flex flex-col items-center justify-center rounded-[12px] border border-separator bg-canvas text-[12px] text-label-secondary ${
           compact ? 'h-40' : 'h-64'
         }`}
       >
-        <Loader2 className="h-5 w-5 animate-spin text-teal-800 mb-1.5" />
+        <Loader2 className="h-5 w-5 animate-spin text-accent mb-1.5" />
         <span className="truncate max-w-[200px] px-2">Loading {att.fileName}...</span>
       </div>
     );
@@ -32,18 +32,18 @@ function AttachmentCard({
   if (error || !objectUrl) {
     return (
       <div
-        className={`flex flex-col items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-500 px-3 text-center ${
+        className={`flex flex-col items-center justify-center rounded-[12px] border border-separator bg-canvas text-[12px] text-label-secondary px-3 text-center ${
           compact ? 'h-40' : 'h-64'
         }`}
       >
-        <FileText className="h-5 w-5 text-slate-400 mb-1.5" />
+        <FileText className="h-5 w-5 text-label-tertiary mb-1.5" strokeWidth={1.75} />
         <span>Unable to load {att.fileName}</span>
       </div>
     );
   }
 
   return (
-    <div className="group relative overflow-hidden rounded-md border border-slate-200 bg-white">
+    <div className="group relative overflow-hidden rounded-[12px] border border-separator/70 bg-surface">
       {isPdf ? (
         <div className="flex flex-col">
           <iframe
@@ -51,14 +51,14 @@ function AttachmentCard({
             title={att.fileName}
             className={`w-full border-0 ${compact ? 'h-48' : 'h-72'}`}
           />
-          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+          <div className="flex items-center justify-between border-t border-separator/60 bg-canvas px-3 py-2 text-[12px] text-label-secondary">
             <span className="truncate max-w-[200px]">{att.fileName}</span>
             <button
               type="button"
               onClick={() => onZoom(att)}
-              className="inline-flex items-center gap-1 font-medium text-teal-800 hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1 font-medium text-accent hover:underline whitespace-nowrap"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               Expand PDF
             </button>
           </div>
@@ -70,18 +70,18 @@ function AttachmentCard({
             alt={att.fileName}
             referrerPolicy="no-referrer"
             onClick={() => onZoom(att)}
-            className={`w-full cursor-zoom-in object-contain bg-slate-50 ${
+            className={`w-full cursor-zoom-in object-contain bg-canvas ${
               compact ? 'max-h-56' : 'max-h-80'
             }`}
           />
-          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+          <div className="flex items-center justify-between border-t border-separator/60 bg-canvas px-3 py-2 text-[12px] text-label-secondary">
             <span className="truncate max-w-[180px]">{att.fileName}</span>
             <button
               type="button"
               onClick={() => onZoom(att)}
-              className="inline-flex items-center gap-1 font-medium text-teal-800 hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1 font-medium text-accent hover:underline whitespace-nowrap"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               Enlarge
             </button>
           </div>
@@ -104,43 +104,46 @@ function ZoomedAttachmentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm md:p-4"
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-3xl overflow-auto rounded-lg bg-white p-4 shadow-2xl"
+        className="relative max-h-[90vh] w-full max-w-3xl overflow-auto rounded-t-[24px] md:rounded-[24px] bg-surface p-5 md:p-6 shadow-2xl pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
-          <span className="text-sm font-medium text-slate-900 truncate pr-4">
+        <div className="md:hidden flex justify-center pb-3">
+          <span className="h-1 w-10 rounded-full bg-separator" aria-hidden="true" />
+        </div>
+        <div className="mb-4 flex items-center justify-between border-b border-separator/60 pb-3">
+          <span className="text-[15px] font-semibold text-label truncate pr-4">
             {att.fileName}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-full p-2 text-label-secondary hover:bg-fill hover:text-label transition-colors"
             aria-label="Close receipt preview"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" strokeWidth={1.75} />
           </button>
         </div>
         {loading || !objectUrl ? (
-          <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin mr-2 text-teal-800" />
+          <div className="flex h-64 items-center justify-center text-[14px] text-label-secondary">
+            <Loader2 className="h-5 w-5 animate-spin mr-2 text-accent" />
             Loading full receipt...
           </div>
         ) : isPdf ? (
           <iframe
             src={objectUrl}
             title={att.fileName}
-            className="h-[75vh] w-full rounded border border-slate-200"
+            className="h-[75vh] w-full rounded-[12px] border border-separator/60"
           />
         ) : (
           <img
             src={objectUrl}
             alt={att.fileName}
             referrerPolicy="no-referrer"
-            className="mx-auto max-h-[75vh] w-auto object-contain"
+            className="mx-auto max-h-[75vh] w-auto object-contain rounded-[12px]"
           />
         )}
       </div>
@@ -159,8 +162,8 @@ export function ReceiptPreview({
 
   if (!attachments || attachments.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
-        <FileText className="h-5 w-5 text-slate-400 mb-1.5" />
+      <div className="flex flex-col items-center justify-center rounded-[12px] border border-dashed border-separator bg-canvas px-4 py-6 text-center text-[12px] text-label-secondary">
+        <FileText className="h-5 w-5 text-label-tertiary mb-1.5" strokeWidth={1.75} />
         <span>No receipt attached</span>
       </div>
     );
@@ -168,7 +171,7 @@ export function ReceiptPreview({
 
   return (
     <>
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {attachments.map((att) => (
           <AttachmentCard key={att.id} att={att} compact={compact} onZoom={setZoomed} />
         ))}

@@ -5,6 +5,7 @@ import {
   Loader2,
   Trash2,
   Upload,
+  UserPlus,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -276,18 +277,18 @@ export function AdminView({
     snapshot.departments.find((d) => d.id === id)?.name || '';
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 md:space-y-8 pb-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Admin Console &amp; Settings</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="type-large-title text-label">Admin Console &amp; Settings</h1>
+          <p className="mt-1.5 type-callout">
             Manage staff sign-ups, roles, companies, approval thresholds, and categories. Admin has no claim approval rights.
           </p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 rounded-[12px] bg-fill p-1 max-w-full overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'signups', label: `Pending Sign-ups (${pendingUsers.length})` },
@@ -304,8 +305,10 @@ export function AdminView({
               setTab(t.id);
               setNotice('');
             }}
-            className={`shrink-0 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
-              tab === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            className={`shrink-0 rounded-[8px] px-4 py-2 text-[14px] transition-colors whitespace-nowrap ${
+              tab === t.id
+                ? 'bg-surface text-label font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                : 'text-label-secondary hover:text-label'
             }`}
           >
             {t.label}
@@ -314,16 +317,16 @@ export function AdminView({
       </div>
 
       {notice && (
-        <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+        <div className="rounded-[18px] bg-info-tint px-5 py-4 text-[14px] text-accent">
           {notice}
         </div>
       )}
 
       {!hasGroupCfo && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-start gap-2.5">
-          <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+        <div className="rounded-[18px] bg-warning-tint px-5 py-4 text-[14px] text-label flex items-start gap-3">
+          <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
           <div>
-            <span className="font-semibold">No Group CFO assigned:</span> No active user currently
+            <span className="font-semibold text-warning">No Group CFO assigned:</span> No active user currently
             holds the <span className="font-mono font-semibold">GROUP_CFO</span> role. Claims
             cannot complete without a final approver.
           </div>
@@ -334,37 +337,41 @@ export function AdminView({
       {tab === 'signups' && (
         <div className="space-y-4">
           {pendingUsers.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              No pending staff registrations awaiting approval.
+            <div className="apple-card p-10 text-center flex flex-col items-center justify-center space-y-2">
+              <UserPlus className="h-12 w-12 text-label-tertiary" strokeWidth={1.5} />
+              <div className="type-headline text-label">No pending sign-ups</div>
+              <p className="type-callout">
+                No pending staff registrations awaiting approval.
+              </p>
             </div>
           ) : (
             pendingUsers.map((u) => (
               <div
                 key={u.id}
-                className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="apple-card p-5 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="text-base font-bold text-slate-900">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="text-[17px] font-semibold text-label">
                     {u.fullName}{' '}
-                    <span className="font-mono text-xs font-normal text-slate-500">
+                    <span className="font-mono text-[13px] font-normal text-label-secondary">
                       ({u.icOrStaffNo})
                     </span>
                   </div>
-                  <div className="text-xs text-slate-600 break-all">
+                  <div className="text-[13px] text-label-secondary break-all tabular-nums">
                     {u.email} · {u.mobile} · Registered {formatDateTimeDMY(u.createdAt)}
                   </div>
-                  <div className="text-xs text-slate-700 break-words">
+                  <div className="text-[13px] text-label break-words">
                     Company: <span className="font-semibold">{getCompanyName(u.companyId)}</span> ·
                     Department: <span className="font-semibold">{getDeptName(u.departmentId)}</span> ·
-                    Bank: {u.bankName} ({u.bankAccountNo})
+                    Bank: {u.bankName} (<span className="font-mono">{u.bankAccountNo}</span>)
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => openUserEditor(u)}
-                    className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="apple-btn-secondary"
                   >
                     Assign Roles / Dept
                   </button>
@@ -372,18 +379,18 @@ export function AdminView({
                     type="button"
                     disabled={busy}
                     onClick={() => handleApproveSignup(u, false)}
-                    className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="apple-btn-danger"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
+                    <XCircle className="h-4 w-4" strokeWidth={1.75} />
                     Reject
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleApproveSignup(u, true)}
-                    className="inline-flex items-center gap-1 rounded-md bg-teal-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                    className="apple-btn-primary"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                     Approve Account
                   </button>
                 </div>
@@ -397,9 +404,9 @@ export function AdminView({
       {tab === 'users' && (
         <div className="space-y-4">
           {(deptsWithoutHod.length > 0 || companiesWithoutHead.length > 0 || !hasGroupCfo) && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-950">
-              <div className="flex items-center gap-2 font-semibold text-sm text-amber-950">
-                <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+            <div className="rounded-[18px] bg-warning-tint p-5 space-y-2 text-[13px] text-label">
+              <div className="flex items-center gap-2 font-semibold text-[15px] text-warning">
+                <AlertTriangle className="h-5 w-5 text-warning shrink-0" strokeWidth={1.75} />
                 Approval Role Assignments Incomplete
               </div>
               <ul className="list-disc pl-5 space-y-1">
@@ -424,97 +431,97 @@ export function AdminView({
             </div>
           )}
 
-          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            {/* Mobile Users Cards (<768px) */}
-            <div className="md:hidden divide-y divide-slate-200">
-              {activeOrInactiveUsers.map((u) => (
-                <div key={u.id} className="p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-sm text-slate-900 truncate">
-                        {u.fullName}
-                      </div>
-                      <div className="font-mono text-xs text-slate-500 truncate">
-                        {u.email} · {u.icOrStaffNo}
-                      </div>
+          {/* Mobile Users Cards (<768px) */}
+          <div className="md:hidden space-y-3">
+            {activeOrInactiveUsers.map((u) => (
+              <div key={u.id} className="apple-card p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-[15px] text-label truncate">
+                      {u.fullName}
                     </div>
-                    <span
-                      className={`inline-flex shrink-0 rounded border px-2 py-0.5 text-xs font-medium ${
-                        u.status === 'ACTIVE'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {u.status}
-                    </span>
+                    <div className="text-[12px] text-label-secondary truncate">
+                      {u.email} · <span className="font-mono">{u.icOrStaffNo}</span>
+                    </div>
                   </div>
-
-                  <div className="text-xs text-slate-700">
-                    <div>{getCompanyName(u.companyId)}</div>
-                    <div className="text-slate-500">{getDeptName(u.departmentId)}</div>
-                  </div>
-
-                  <div className="text-xs text-slate-600">
-                    Roles: {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
-                  </div>
-
-                  <div className="pt-1 flex justify-end border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => openUserEditor(u)}
-                      className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-slate-50"
-                    >
-                      Edit
-                    </button>
-                  </div>
+                  <span
+                    className={`inline-flex shrink-0 rounded-full px-3 py-1 text-[12px] font-medium ${
+                      u.status === 'ACTIVE'
+                        ? 'bg-success-tint text-success'
+                        : 'bg-fill text-label-secondary'
+                    }`}
+                  >
+                    {u.status === 'ACTIVE' ? 'Active' : u.status === 'DEACTIVATED' ? 'Deactivated' : 'Pending'}
+                  </span>
                 </div>
-              ))}
-            </div>
 
-            {/* Desktop Users Table (>=768px) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                <div className="text-[13px] text-label">
+                  <div>{getCompanyName(u.companyId)}</div>
+                  <div className="text-label-secondary">{getDeptName(u.departmentId)}</div>
+                </div>
+
+                <div className="text-[12px] text-label-secondary">
+                  Roles: {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
+                </div>
+
+                <div className="pt-1 flex justify-end border-t border-separator/60">
+                  <button
+                    type="button"
+                    onClick={() => openUserEditor(u)}
+                    className="rounded-full bg-fill px-4 py-2 text-[13px] font-medium text-accent hover:bg-separator/60"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Users Table (>=768px) */}
+          <div className="hidden md:block apple-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[14px]">
+                <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-5 py-3">Staff</th>
-                    <th className="px-4 py-3">Company / Dept</th>
-                    <th className="px-4 py-3">Roles</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Action</th>
+                    <th className="px-6 py-3.5 font-medium">Staff</th>
+                    <th className="px-4 py-3.5 font-medium">Company / Dept</th>
+                    <th className="px-4 py-3.5 font-medium">Roles</th>
+                    <th className="px-4 py-3.5 font-medium">Status</th>
+                    <th className="px-6 py-3.5 text-right font-medium">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-separator/60">
                   {activeOrInactiveUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3">
-                        <div className="font-semibold text-slate-900">{u.fullName}</div>
-                        <div className="font-mono text-xs text-slate-500">
-                          {u.email} · {u.icOrStaffNo}
+                    <tr key={u.id} className="h-14 hover:bg-fill/50 transition-colors">
+                      <td className="px-6 py-3">
+                        <div className="font-semibold text-label">{u.fullName}</div>
+                        <div className="text-[12px] text-label-secondary">
+                          {u.email} · <span className="font-mono">{u.icOrStaffNo}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
+                      <td className="px-4 py-3 text-[13px] text-label">
                         <div>{getCompanyName(u.companyId)}</div>
-                        <div className="text-slate-500">{getDeptName(u.departmentId)}</div>
+                        <div className="text-label-secondary">{getDeptName(u.departmentId)}</div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
+                      <td className="px-4 py-3 text-[13px] text-label-secondary">
                         {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
+                          className={`inline-flex rounded-full px-3 py-1 text-[12px] font-medium ${
                             u.status === 'ACTIVE'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-slate-200 bg-slate-100 text-slate-600'
+                              ? 'bg-success-tint text-success'
+                              : 'bg-fill text-label-secondary'
                           }`}
                         >
-                          {u.status}
+                          {u.status === 'ACTIVE' ? 'Active' : u.status === 'DEACTIVATED' ? 'Deactivated' : 'Pending'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-6 py-3 text-right">
                         <button
                           type="button"
                           onClick={() => openUserEditor(u)}
-                          className="text-xs font-semibold text-teal-800 hover:underline"
+                          className="text-[13px] font-medium text-accent hover:underline"
                         >
                           Edit
                         </button>
@@ -534,29 +541,29 @@ export function AdminView({
           {snapshot.companies.map((c) => (
             <div
               key={c.id}
-              className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+              className="apple-card p-5 md:p-6 flex flex-col justify-between gap-4"
             >
               <div className="flex items-start gap-4">
                 <CompanyLogo company={c} size={48} />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-slate-900 truncate min-w-0">{c.name}</h3>
-                    <span className="font-mono text-xs font-semibold text-teal-900 shrink-0">
+                    <h3 className="text-[17px] font-semibold text-label truncate min-w-0">{c.name}</h3>
+                    <span className="font-mono text-[12px] font-semibold text-accent shrink-0">
                       Prefix: {c.pvPrefix}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-600">Reg. No.: {c.registrationNo}</div>
-                  <div className="text-xs text-slate-600 leading-relaxed">{c.address}</div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-[13px] text-label-secondary">Reg. No.: {c.registrationNo}</div>
+                  <div className="text-[13px] text-label-secondary leading-relaxed">{c.address}</div>
+                  <div className="text-[12px] text-label-secondary">
                     Tel: {c.phone} · Email: {c.email}
                   </div>
                 </div>
               </div>
-              <div className="flex justify-end border-t border-slate-100 pt-3">
+              <div className="flex justify-end border-t border-separator/60 pt-3">
                 <button
                   type="button"
                   onClick={() => setEditingCompany({ ...c, bankAccounts: [...c.bankAccounts] })}
-                  className="rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="apple-btn-secondary"
                 >
                   Edit Company &amp; Logo
                 </button>
@@ -569,14 +576,14 @@ export function AdminView({
       {/* TAB 4: PORTAL SETTINGS */}
       {tab === 'settings' && (
         <div className="space-y-6 max-w-4xl">
-          <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-5">
-            <h2 className="text-base font-semibold text-slate-900">
+          <div className="apple-card p-6 space-y-5">
+            <h2 className="type-headline text-label">
               Approval Routing &amp; Policy Parameters
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Company Head Approval Threshold (RM)
                 </label>
                 <input
@@ -590,15 +597,15 @@ export function AdminView({
                       approvalThreshold: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input tabular-nums"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[12px] text-label-secondary">
                   Applies to claims submitted after saving.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Alternate Final Approver (for Group CFO claims)
                 </label>
                 <select
@@ -609,7 +616,7 @@ export function AdminView({
                       alternateFinalApproverId: e.target.value,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="apple-input"
                 >
                   <option value="">Not set — choose an approver</option>
                   {snapshot.users
@@ -620,7 +627,7 @@ export function AdminView({
                       </option>
                     ))}
                 </select>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[12px] text-label-secondary">
                   This person cannot also do the finance check on the Group CFO&apos;s claims.
                 </p>
                 {(() => {
@@ -637,8 +644,8 @@ export function AdminView({
                   );
                   if (!isSoleCfoOffice) return null;
                   return (
-                    <div className="mt-1.5 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700" />
+                    <div className="mt-2 flex items-start gap-2 rounded-[12px] bg-warning-tint px-3 py-2 text-[12px] text-label">
+                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning" strokeWidth={1.75} />
                       <span>
                         {chosenAlt?.fullName} holds the CFO Office role and is currently the only active CFO Office user. Group CFO claims cannot complete unless another CFO Office user is added or a different alternate final approver is selected.
                       </span>
@@ -648,7 +655,7 @@ export function AdminView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Mileage Rate per km (RM) — to be confirmed
                 </label>
                 <input
@@ -662,15 +669,15 @@ export function AdminView({
                       mileageRatePerKm: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input tabular-nums"
                 />
-                <p className="mt-1 text-[11px] text-amber-800">
+                <p className="mt-1.5 text-[12px] text-warning">
                   Placeholder rate (to be confirmed by management)
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Max Receipt Age (Days)
                 </label>
                 <input
@@ -683,12 +690,12 @@ export function AdminView({
                       maxReceiptAgeDays: parseInt(e.target.value, 10) || 90,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Reminder Threshold (Days Waiting)
                 </label>
                 <input
@@ -701,12 +708,12 @@ export function AdminView({
                       reminderDays: parseInt(e.target.value, 10) || 3,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Escalation Threshold (Days Waiting)
                 </label>
                 <input
@@ -719,35 +726,35 @@ export function AdminView({
                       escalationDays: parseInt(e.target.value, 10) || 7,
                     })
                   }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="apple-input tabular-nums"
                 />
               </div>
 
               <div className="sm:col-span-2 lg:col-span-3">
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Allowed Sign-up Email Domains (comma-separated; leave empty to allow any)
                 </label>
                 <input
                   type="text"
                   value={domainsInput}
                   onChange={(e) => setDomainsInput(e.target.value)}
-                  placeholder="e.g. wanggroup.my, ingwang.com.my"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                  placeholder="e.g. tjwang.com.my"
+                  className="apple-input"
                 />
               </div>
             </div>
           </div>
 
           {/* Categories & Optional Per-Category Limits */}
-          <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">
+          <div className="apple-card p-6 space-y-4">
+            <h2 className="type-headline text-label">
               Expense Categories &amp; Optional Per-Line Limits (RM)
             </h2>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-separator/60">
               {categoriesDraft.map((cat, idx) => (
                 <div
                   key={cat.id}
-                  className="py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm"
+                  className="py-3 flex flex-wrap items-center justify-between gap-3 text-[14px]"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <input
@@ -760,14 +767,14 @@ export function AdminView({
                           ),
                         )
                       }
-                      className="h-4 w-4 rounded border-slate-300 text-teal-800 shrink-0"
+                      className="h-4 w-4 rounded accent-accent shrink-0"
                     />
-                    <span className={`truncate ${cat.active ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
+                    <span className={`truncate ${cat.active ? 'font-medium text-label' : 'text-label-tertiary'}`}>
                       {cat.name}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-slate-500">Limit (RM):</span>
+                    <span className="text-[12px] text-label-secondary">Limit (RM):</span>
                     <input
                       type="number"
                       min="0"
@@ -784,7 +791,7 @@ export function AdminView({
                           ),
                         );
                       }}
-                      className="w-28 rounded border border-slate-300 px-2.5 py-1 text-xs font-mono"
+                      className="apple-input !w-28 !h-10 tabular-nums"
                     />
                   </div>
                 </div>
@@ -797,16 +804,16 @@ export function AdminView({
               type="button"
               disabled={busy}
               onClick={handleSaveSettings}
-              className="inline-flex items-center gap-2 rounded-md bg-teal-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+              className="apple-btn-primary"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Save Settings (Logged to Audit Trail)
             </button>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div className="apple-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900">System status</h2>
+              <h2 className="type-headline text-label">System status</h2>
               <button
                 type="button"
                 disabled={diagnosticsLoading}
@@ -820,24 +827,24 @@ export function AdminView({
                     )
                     .finally(() => setDiagnosticsLoading(false));
                 }}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="apple-btn-secondary !min-h-[36px] !px-4 !text-[13px]"
               >
                 {diagnosticsLoading ? 'Checking...' : 'Re-check'}
               </button>
             </div>
 
             {diagnosticsLoading && !diagnostics ? (
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <div className="flex items-center gap-2 text-[13px] text-label-secondary">
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Checking Google Cloud &amp; Firebase connectivity...
               </div>
             ) : diagnosticsError ? (
-              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+              <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[13px] text-danger">
                 {diagnosticsError}
               </div>
             ) : diagnostics ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
                   {[
                     { label: 'Firebase server config', ok: diagnostics.firebaseConfigured },
                     { label: 'Firestore reachable (settings/app)', ok: diagnostics.firestoreReachable },
@@ -846,20 +853,20 @@ export function AdminView({
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2"
+                      className="flex items-center justify-between rounded-[12px] bg-canvas px-4 py-3"
                     >
-                      <span className="font-medium text-slate-700">{item.label}</span>
+                      <span className="font-medium text-label">{item.label}</span>
                       {item.ok ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" strokeWidth={1.75} />
                       ) : (
-                        <XCircle className="h-4 w-4 shrink-0 text-red-600" />
+                        <XCircle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
                       )}
                     </div>
                   ))}
                 </div>
-                <div className="text-xs text-slate-600">
-                  <span className="font-medium text-slate-700">Runtime service account:</span>{' '}
-                  <span className="font-mono text-slate-800 break-all">
+                <div className="text-[13px] text-label-secondary">
+                  <span className="font-medium text-label">Runtime service account:</span>{' '}
+                  <span className="font-mono text-label break-all">
                     {diagnostics.serviceAccountEmail || 'Not detected (local / non-GCP environment)'}
                   </span>
                 </div>
@@ -868,14 +875,14 @@ export function AdminView({
           </div>
 
           {!alreadyPurged && (
-            <div className="rounded-lg border border-red-200 bg-red-50/60 p-6 space-y-4">
+            <div className="rounded-[18px] bg-danger-tint p-6 space-y-4">
               <div className="flex items-start gap-3">
-                <Trash2 className="h-5 w-5 text-red-700 shrink-0 mt-0.5" />
+                <Trash2 className="h-5 w-5 text-danger shrink-0 mt-0.5" strokeWidth={1.75} />
                 <div>
-                  <h2 className="text-base font-semibold text-red-950">
+                  <h2 className="type-headline text-danger">
                     Clean Legacy Demo Data (One-Off Live Cutover)
                   </h2>
-                  <p className="mt-1 text-xs text-red-900">
+                  <p className="mt-1 text-[13px] text-label">
                     Removes any leftover demo records (old <span className="font-mono">usr-</span>,{' '}
                     <span className="font-mono">clm-</span>, <span className="font-mono">pv-</span>,{' '}
                     <span className="font-mono">ntf-</span>, <span className="font-mono">aud-</span>{' '}
@@ -885,35 +892,35 @@ export function AdminView({
               </div>
 
               {purgeLoading ? (
-                <div className="flex items-center gap-2 text-xs text-slate-600">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <div className="flex items-center gap-2 text-[13px] text-label-secondary">
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Checking database for legacy demo records...
                 </div>
               ) : purgePreview ? (
-                <div className="rounded-md border border-red-200 bg-white px-4 py-3 text-xs text-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="rounded-[12px] bg-surface px-4 py-3 text-[13px] text-label grid grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums">
                   <div>
-                    Demo users: <span className="font-mono font-bold">{purgePreview.counts.users}</span>
+                    Demo users: <span className="font-semibold">{purgePreview.counts.users}</span>
                   </div>
                   <div>
-                    Demo claims: <span className="font-mono font-bold">{purgePreview.counts.claims}</span>
+                    Demo claims: <span className="font-semibold">{purgePreview.counts.claims}</span>
                   </div>
                   <div>
-                    Demo PVs: <span className="font-mono font-bold">{purgePreview.counts.paymentVouchers}</span>
+                    Demo PVs: <span className="font-semibold">{purgePreview.counts.paymentVouchers}</span>
                   </div>
                   <div>
-                    Notifications: <span className="font-mono font-bold">{purgePreview.counts.notifications}</span>
+                    Notifications: <span className="font-semibold">{purgePreview.counts.notifications}</span>
                   </div>
                   <div>
-                    Demo audit logs: <span className="font-mono font-bold">{purgePreview.counts.auditLogs}</span>
+                    Demo audit logs: <span className="font-semibold">{purgePreview.counts.auditLogs}</span>
                   </div>
                   <div>
-                    Receipt files: <span className="font-mono font-bold">{purgePreview.counts.receiptFiles}</span>
+                    Receipt files: <span className="font-semibold">{purgePreview.counts.receiptFiles}</span>
                   </div>
                 </div>
               ) : null}
 
               {purgeError && (
-                <div className="rounded border border-red-300 bg-red-100 px-3 py-2 text-xs text-red-900">
+                <div className="rounded-[12px] bg-surface px-4 py-3 text-[13px] text-danger">
                   {purgeError}
                 </div>
               )}
@@ -924,15 +931,15 @@ export function AdminView({
                   value={purgeConfirmText}
                   onChange={(e) => setPurgeConfirmText(e.target.value)}
                   placeholder="Type DELETE DEMO DATA to confirm"
-                  className="flex-1 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-mono text-slate-900"
+                  className="apple-input flex-1 font-mono"
                 />
                 <button
                   type="button"
                   disabled={busy || purgeConfirmText.trim() !== 'DELETE DEMO DATA'}
                   onClick={handlePurgeDemoData}
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                  className="apple-btn-danger whitespace-nowrap shrink-0"
                 >
-                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                   Purge Demo Data
                 </button>
               </div>
@@ -944,21 +951,25 @@ export function AdminView({
       {/* TAB 5: GLOBAL AUDIT TRAIL */}
       {tab === 'audit' && <AuditTimeline logs={snapshot.auditLogs} />}
 
-      {/* User Edit Modal */}
+      {/* User Edit Modal (Bottom Sheet on Phone, Centered Sheet on Desktop) */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-bold text-slate-900">
-                Edit User — {editingUser.fullName}
-              </h3>
-              <p className="text-xs text-slate-500">{editingUser.email}</p>
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm md:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[24px] md:rounded-[24px] bg-surface shadow-2xl pb-safe">
+            <div className="md:hidden flex justify-center pt-3">
+              <span className="h-1 w-10 rounded-full bg-separator" aria-hidden="true" />
             </div>
 
-            <div className="p-5 space-y-4 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="border-b border-separator/60 px-6 py-4">
+              <h3 className="type-headline text-label">
+                Edit User — {editingUser.fullName}
+              </h3>
+              <p className="text-[13px] text-label-secondary mt-0.5">{editingUser.email}</p>
+            </div>
+
+            <div className="p-6 space-y-4 text-[14px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Company</label>
+                  <label className="block text-[13px] font-medium text-label mb-1.5">Company</label>
                   <select
                     value={editingUser.companyId}
                     onChange={(e) => {
@@ -970,7 +981,7 @@ export function AdminView({
                         departmentId: firstDept?.id || '',
                       });
                     }}
-                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="apple-input"
                   >
                     {snapshot.companies.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -981,7 +992,7 @@ export function AdminView({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-[13px] font-medium text-label mb-1.5">
                     Department
                   </label>
                   <select
@@ -989,7 +1000,7 @@ export function AdminView({
                     onChange={(e) =>
                       setEditingUser({ ...editingUser, departmentId: e.target.value })
                     }
-                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="apple-input"
                   >
                     {snapshot.departments
                       .filter((d) => d.companyId === editingUser.companyId)
@@ -1003,14 +1014,14 @@ export function AdminView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">Roles</label>
-                <div className="grid grid-cols-2 gap-2">
+                <label className="block text-[13px] font-medium text-label mb-2">Roles</label>
+                <div className="grid grid-cols-2 gap-2.5">
                   {ALL_ROLES.map((role) => {
                     const checked = editingUser.roles.includes(role);
                     return (
                       <label
                         key={role}
-                        className="flex items-center gap-2 rounded border border-slate-200 px-2.5 py-1.5 text-xs cursor-pointer"
+                        className="flex items-center gap-2.5 rounded-[12px] bg-canvas px-3 py-2.5 text-[13px] text-label cursor-pointer"
                       >
                         <input
                           type="checkbox"
@@ -1021,7 +1032,7 @@ export function AdminView({
                               : editingUser.roles.filter((r) => r !== role);
                             setEditingUser({ ...editingUser, roles: nextRoles });
                           }}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-teal-800"
+                          className="h-4 w-4 rounded accent-accent"
                         />
                         <span>{role.replace(/_/g, ' ')}</span>
                       </label>
@@ -1031,19 +1042,19 @@ export function AdminView({
               </div>
 
               {editingUser.roles.includes('HOD') && (
-                <label className="flex items-center gap-2 text-xs font-medium text-teal-900">
+                <label className="flex items-center gap-2.5 text-[13px] font-medium text-accent cursor-pointer">
                   <input
                     type="checkbox"
                     checked={setAsHodChecked}
                     onChange={(e) => setSetAsHodChecked(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-teal-800"
+                    className="h-4 w-4 rounded accent-accent"
                   />
                   <span>Assign as primary Head of Department for this department</span>
                 </label>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Account Status
                 </label>
                 <select
@@ -1054,7 +1065,7 @@ export function AdminView({
                       status: e.target.value as User['status'],
                     })
                   }
-                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  className="apple-input"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
@@ -1063,11 +1074,11 @@ export function AdminView({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 rounded-b-lg">
+            <div className="flex justify-end gap-2.5 border-t border-separator/60 bg-canvas/50 px-6 py-4 rounded-b-[24px]">
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+                className="apple-btn-secondary"
               >
                 Cancel
               </button>
@@ -1075,9 +1086,9 @@ export function AdminView({
                 type="button"
                 disabled={busy}
                 onClick={handleSaveEditedUser}
-                className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                className="apple-btn-primary"
               >
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save User
               </button>
             </div>
@@ -1085,21 +1096,25 @@ export function AdminView({
         </div>
       )}
 
-      {/* Company Edit Modal */}
+      {/* Company Edit Modal (Bottom Sheet on Phone, Centered Sheet on Desktop) */}
       {editingCompany && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-bold text-slate-900">Edit Company Details</h3>
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm md:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[24px] md:rounded-[24px] bg-surface shadow-2xl pb-safe">
+            <div className="md:hidden flex justify-center pt-3">
+              <span className="h-1 w-10 rounded-full bg-separator" aria-hidden="true" />
             </div>
-            <div className="p-5 space-y-3.5 text-sm">
+
+            <div className="border-b border-separator/60 px-6 py-4">
+              <h3 className="type-headline text-label">Edit Company Details</h3>
+            </div>
+            <div className="p-6 space-y-4 text-[14px]">
               <div className="flex items-center gap-4">
                 <CompanyLogo company={editingCompany} size={52} />
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                <label className="apple-btn-secondary cursor-pointer">
                   {logoUploading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload className="h-4 w-4" strokeWidth={1.75} />
                   )}
                   {logoUploading ? 'Uploading...' : 'Upload Letterhead Logo'}
                   <input
@@ -1115,9 +1130,9 @@ export function AdminView({
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-[13px] font-medium text-label mb-1.5">
                     Company Name
                   </label>
                   <input
@@ -1126,11 +1141,11 @@ export function AdminView({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, name: e.target.value })
                     }
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                    className="apple-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-[13px] font-medium text-label mb-1.5">
                     PV Prefix
                   </label>
                   <input
@@ -1139,13 +1154,13 @@ export function AdminView({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, pvPrefix: e.target.value })
                     }
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm font-mono uppercase"
+                    className="apple-input font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[13px] font-medium text-label mb-1.5">
                   Registration No.
                 </label>
                 <input
@@ -1154,52 +1169,52 @@ export function AdminView({
                   onChange={(e) =>
                     setEditingCompany({ ...editingCompany, registrationNo: e.target.value })
                   }
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                  className="apple-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Address</label>
+                <label className="block text-[13px] font-medium text-label mb-1.5">Address</label>
                 <textarea
                   rows={2}
                   value={editingCompany.address}
                   onChange={(e) =>
                     setEditingCompany({ ...editingCompany, address: e.target.value })
                   }
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                  className="apple-textarea"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
+                  <label className="block text-[13px] font-medium text-label mb-1.5">Phone</label>
                   <input
                     type="text"
                     value={editingCompany.phone}
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, phone: e.target.value })
                     }
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                    className="apple-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                  <label className="block text-[13px] font-medium text-label mb-1.5">Email</label>
                   <input
                     type="text"
                     value={editingCompany.email}
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, email: e.target.value })
                     }
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                    className="apple-input"
                   />
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 rounded-b-lg">
+            <div className="flex justify-end gap-2.5 border-t border-separator/60 bg-canvas/50 px-6 py-4 rounded-b-[24px]">
               <button
                 type="button"
                 onClick={() => setEditingCompany(null)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+                className="apple-btn-secondary"
               >
                 Cancel
               </button>
@@ -1207,9 +1222,9 @@ export function AdminView({
                 type="button"
                 disabled={busy || logoUploading}
                 onClick={handleSaveCompany}
-                className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-950 disabled:opacity-50"
+                className="apple-btn-primary"
               >
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Company
               </button>
             </div>
