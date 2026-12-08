@@ -32,6 +32,7 @@ interface AuthScreenProps {
     emailVerified: boolean;
     user: User | null;
   };
+  databaseError?: string | null;
   onAuthRefresh: () => Promise<void>;
 }
 
@@ -50,7 +51,7 @@ const MALAYSIAN_BANKS = [
   'Affin Bank',
 ];
 
-export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
+export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [orgOptions, setOrgOptions] = useState<OrgOptions | null>(null);
   const [orgLoadError, setOrgLoadError] = useState('');
@@ -448,9 +449,9 @@ export function AuthScreen({ authState, onAuthRefresh }: AuthScreenProps) {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8 py-8 space-y-6">
         <InstallAppBanner />
 
-        {orgLoadError && (
+        {(databaseError || orgLoadError) && (
           <div className="mx-auto max-w-2xl rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            {orgLoadError}
+            {databaseError || orgLoadError}
           </div>
         )}
 

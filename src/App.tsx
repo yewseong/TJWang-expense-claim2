@@ -52,6 +52,7 @@ export default function App() {
   const [healthChecked, setHealthChecked] = useState(false);
   const [firebaseInitDone, setFirebaseInitDone] = useState(false);
   const [serverConfigError, setServerConfigError] = useState<string | null>(null);
+  const [databaseError, setDatabaseError] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [gateAuth, setGateAuth] = useState<GateAuthState>({
@@ -81,10 +82,16 @@ export default function App() {
       .then((h) => {
         if (!active) return;
         setServerConfigError(h.firebaseConfigured ? null : h.error || 'Server Firebase config missing.');
+        if (h.firebaseConfigured && h.databaseReachable === false) {
+          setDatabaseError(h.error || 'Database is currently unreachable.');
+        } else {
+          setDatabaseError(null);
+        }
       })
       .catch(() => {
         if (!active) return;
         setServerConfigError(null);
+        setDatabaseError(null);
       })
       .finally(() => {
         if (active) setHealthChecked(true);
@@ -344,6 +351,7 @@ export default function App() {
         <DesktopModeBanner />
         <AuthScreen
           authState={gateAuth}
+          databaseError={databaseError}
           onAuthRefresh={() => loadAccountAndBootstrap(firebaseUser, false)}
         />
       </>

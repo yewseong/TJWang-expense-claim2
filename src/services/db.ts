@@ -114,6 +114,7 @@ async function apiFetch<T>(
 export async function checkHealth(): Promise<{
   status: string;
   firebaseConfigured: boolean;
+  databaseReachable: boolean | null;
   error: string | null;
 }> {
   return apiFetch('/api/health', { skipAuth: true, isMutation: false });

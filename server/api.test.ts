@@ -11,7 +11,14 @@ import type {
   User,
 } from '../src/types';
 import { createReferenceData } from '../src/services/referenceData';
-import { createServerApp } from './app';
+import {
+  CREDENTIALS_ERROR_MESSAGE,
+  createRuntimeHealthState,
+  createServerApp,
+  runStartupSeedCheck,
+  type ApiDependencies,
+} from './app';
+import { isRecoverableGoogleAuthError } from './processHandlers';
 import {
   FakeAuthAdminService,
   InMemoryRepository,
@@ -1130,7 +1137,13 @@ describe('server API integration', () => {
 
     const health = await apiJson<Record<string, unknown>>(harness.baseUrl, '/api/health');
     expect(health.status).toBe(200);
-    expect(Object.keys(health.data).sort()).toEqual(['error', 'firebaseConfigured', 'status']);
+    expect(Object.keys(health.data).sort()).toEqual([
+      'databaseReachable',
+      'error',
+      'firebaseConfigured',
+      'status',
+    ]);
+    expect(health.data.databaseReachable).toBeNull();
     expect(health.data.serviceAccountEmail).toBeUndefined();
 
     // Simulate Firestore PERMISSION_DENIED
@@ -1299,6 +1312,114 @@ describe('server API integration', () => {
     expect(degradedRes.status).toBe(200);
     expect(degradedRes.data.firestoreReachable).toBe(false);
     expect(degradedRes.data.storageReachable).toBe(false);
+  });
+
+  it('returns 503 with Cloud Run hint on missing credentials and keeps /api/health at 200', async () => {
+    const harness = await createTestHarness({
+      runtimeServiceAccount: 'secret-sa@project.iam.gserviceaccount.com',
+    });
+
+    // Before first Firestore call, databaseReachable is null
+    const initialHealth = await apiJson<{
+      status: string;
+      firebaseConfigured: boolean;
+      databaseReachable: boolean | null;
+      error: string | null;
+    }>(harness.baseUrl, '/api/health');
+    expect(initialHealth.status).toBe(200);
+    expect(initialHealth.data.databaseReachable).toBeNull();
+    expect(initialHealth.data.error).toBeNull();
+
+    // Simulate repository throwing Google Cloud ADC error
+    harness.repo.getAllCompanies = async () => {
+      throw new Error('Could not load the default credentials. Browse to https://cloud.google.com/docs/authentication/getting-started');
+    };
+
+    const failedApi = await apiJson<{ error: string }>(harness.baseUrl, '/api/public/org-options');
+    expect(failedApi.status).toBe(503);
+    expect(failedApi.data.error).toBe(CREDENTIALS_ERROR_MESSAGE);
+    expect(failedApi.data.error).toContain(
+      'Google Cloud Application Default Credentials are missing or unauthorized for this project.',
+    );
+    expect(failedApi.data.error).toContain(
+      'If you are in the AI Studio preview, test on the deployed Cloud Run URL.',
+    );
+    expect(failedApi.data.error).toContain(
+      'Cloud Datastore User, Storage Object Admin and Firebase Authentication Admin',
+    );
+
+    // /api/health still returns 200 with databaseReachable: false and the recorded message (never exposing SA email)
+    const afterFailHealth = await apiJson<Record<string, unknown>>(harness.baseUrl, '/api/health');
+    expect(afterFailHealth.status).toBe(200);
+    expect(afterFailHealth.data).toEqual({
+      status: 'ok',
+      firebaseConfigured: true,
+      databaseReachable: false,
+      error: CREDENTIALS_ERROR_MESSAGE,
+    });
+    expect(JSON.stringify(afterFailHealth.data)).not.toContain('secret-sa@');
+  });
+
+  it('survives startup seed failure, tracks recoverable auth errors, and retries once on next Firestore success', async () => {
+    const repo = new InMemoryRepository();
+    const storage = new InMemoryStorageService();
+    const authAdmin = new FakeAuthAdminService();
+    const healthState = createRuntimeHealthState();
+
+    let seedAttempts = 0;
+    const realSeed = repo.ensureReferenceDataSeeded.bind(repo);
+    repo.ensureReferenceDataSeeded = async () => {
+      seedAttempts += 1;
+      if (seedAttempts === 1) {
+        throw new Error('Could not load the default credentials');
+      }
+      return realSeed();
+    };
+
+    const deps: ApiDependencies = {
+      repo,
+      storage,
+      authAdmin,
+      getConfigError: () => null,
+      healthState,
+    };
+
+    await runStartupSeedCheck(deps, 1000);
+    expect(seedAttempts).toBe(1);
+    expect(healthState.databaseReachable).toBe(false);
+    expect(healthState.needsStartupSeedRetry).toBe(true);
+    expect(healthState.lastCredentialError?.message).toBe(CREDENTIALS_ERROR_MESSAGE);
+
+    // Boot router with the shared healthState
+    const app = createServerApp({ deps });
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const address = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    try {
+      // First successful Firestore call triggers the one-off startup seed retry
+      const optsRes = await apiJson<{ companies: unknown[] }>(baseUrl, '/api/public/org-options');
+      expect(optsRes.status).toBe(200);
+      expect(optsRes.data.companies.length).toBe(4);
+      expect(seedAttempts).toBe(2);
+      expect(healthState.needsStartupSeedRetry).toBe(false);
+      expect(healthState.databaseReachable).toBe(true);
+      expect(healthState.lastCredentialError).toBeNull();
+
+      // Subsequent call does not re-run startup retry
+      await apiJson(baseUrl, '/api/public/org-options');
+      expect(seedAttempts).toBe(2);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
+
+    // Verify process handler classification helper
+    expect(isRecoverableGoogleAuthError(new Error('Could not load the default credentials'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('7 PERMISSION_DENIED'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('Metadata server timeout'))).toBe(true);
+    expect(isRecoverableGoogleAuthError(new Error('TypeError: cannot read x of undefined'))).toBe(false);
   });
 });
 

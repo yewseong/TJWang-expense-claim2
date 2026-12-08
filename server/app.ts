@@ -41,6 +41,40 @@ import {
   withdrawClaimServer,
 } from './workflow.ts';
 
+export interface RuntimeHealthState {
+  databaseReachable: boolean | null;
+  lastCredentialError: { message: string; time: string } | null;
+  needsStartupSeedRetry: boolean;
+}
+
+export function createRuntimeHealthState(): RuntimeHealthState {
+  return {
+    databaseReachable: null,
+    lastCredentialError: null,
+    needsStartupSeedRetry: false,
+  };
+}
+
+export const CREDENTIALS_ERROR_MESSAGE =
+  'Google Cloud Application Default Credentials are missing or unauthorized for this project. If you are in the AI Studio preview, test on the deployed Cloud Run URL. On Cloud Run, check the service account has the roles Cloud Datastore User, Storage Object Admin and Firebase Authentication Admin.';
+
+function isCredentialFailure(err: unknown): boolean {
+  const code = (err as { code?: number | string })?.code;
+  const message = String((err as Error)?.message || '');
+  const lowerMsg = message.toLowerCase();
+  return (
+    code === 16 ||
+    code === 7 ||
+    message.includes('UNAUTHENTICATED') ||
+    message.includes('PERMISSION_DENIED') ||
+    message.includes('Missing or insufficient permissions') ||
+    lowerMsg.includes('default credentials') ||
+    lowerMsg.includes('could not load the default credentials') ||
+    lowerMsg.includes('does not have') ||
+    lowerMsg.includes('permission denied')
+  );
+}
+
 export interface ApiDependencies {
   repo: ClaimsRepository;
   storage: StorageService;
@@ -48,6 +82,7 @@ export interface ApiDependencies {
   getConfigError: () => string | null;
   getBootstrapAdminEmail?: () => string;
   getRuntimeServiceAccount?: () => Promise<string | null>;
+  healthState?: RuntimeHealthState;
 }
 
 interface AuthedRequest extends Request {
@@ -113,19 +148,142 @@ export function createProductionDependencies(): ApiDependencies {
     getConfigError: () => getFirebaseServerStatus().error,
     getBootstrapAdminEmail: () => (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim(),
     getRuntimeServiceAccount: () => getRuntimeServiceAccountEmail(),
+    healthState: createRuntimeHealthState(),
   };
 }
 
-export function createApiRouter(deps: ApiDependencies): express.Router {
+export async function runStartupSeedCheck(
+  deps: ApiDependencies,
+  timeoutMs = 15_000,
+): Promise<void> {
+  const healthState = deps.healthState || createRuntimeHealthState();
+  const configError = deps.getConfigError();
+  if (configError) {
+    console.warn(`[startup] ${configError}`);
+    return;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const seeded = await Promise.race([
+      deps.repo.ensureReferenceDataSeeded(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Startup Firestore check timed out after ${timeoutMs}ms.`));
+        }, timeoutMs);
+      }),
+    ]);
+    healthState.databaseReachable = true;
+    healthState.lastCredentialError = null;
+    healthState.needsStartupSeedRetry = false;
+    if (seeded) {
+      console.log('[startup] Seeded initial Wang Group reference data in Firestore.');
+    }
+  } catch (err: unknown) {
+    const message = (err as Error)?.message || String(err);
+    healthState.databaseReachable = false;
+    healthState.needsStartupSeedRetry = true;
+    if (isCredentialFailure(err)) {
+      healthState.lastCredentialError = {
+        message: CREDENTIALS_ERROR_MESSAGE,
+        time: new Date().toISOString(),
+      };
+    }
+    console.warn(
+      '[startup] Warning: unable to check/seed Firestore reference data on startup (will retry once on next Firestore request):',
+      message,
+    );
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+export function createApiRouter(rawDeps: ApiDependencies): express.Router {
   const router = express.Router();
+  const healthState = rawDeps.healthState || createRuntimeHealthState();
+  let inFlightSeedPromise: Promise<boolean> | null = null;
+
+  const runEnsureReferenceDataSeededOnce = (target: ClaimsRepository): Promise<boolean> => {
+    if (!inFlightSeedPromise) {
+      inFlightSeedPromise = Promise.resolve(target.ensureReferenceDataSeeded()).finally(() => {
+        inFlightSeedPromise = null;
+      });
+    }
+    return inFlightSeedPromise;
+  };
+
+  // Wrap rawDeps.repo dynamically so healthState tracks Firestore reachability/credential errors
+  // without breaking test monkey-patching of deps.repo methods.
+  const trackedRepo: ClaimsRepository = new Proxy(rawDeps.repo, {
+    get(target, prop, receiver) {
+      const orig = Reflect.get(target, prop, receiver);
+      if (typeof orig !== 'function') return orig;
+      return (...args: unknown[]) => {
+        try {
+          const result =
+            prop === 'ensureReferenceDataSeeded'
+              ? runEnsureReferenceDataSeededOnce(target)
+              : Reflect.apply(orig, target, args);
+          if (result && typeof (result as Promise<unknown>).then === 'function') {
+            return (result as Promise<unknown>).then(
+              (val) => {
+                healthState.databaseReachable = true;
+                healthState.lastCredentialError = null;
+                if (prop === 'ensureReferenceDataSeeded') {
+                  healthState.needsStartupSeedRetry = false;
+                } else if (healthState.needsStartupSeedRetry) {
+                  healthState.needsStartupSeedRetry = false;
+                  runEnsureReferenceDataSeededOnce(target).catch((seedErr) => {
+                    console.warn(
+                      '[startup-retry] Reference data check retry failed:',
+                      (seedErr as Error)?.message || seedErr,
+                    );
+                  });
+                }
+                return val;
+              },
+              (err: unknown) => {
+                if (!(err instanceof HttpError)) {
+                  healthState.databaseReachable = false;
+                  if (isCredentialFailure(err)) {
+                    healthState.lastCredentialError = {
+                      message: CREDENTIALS_ERROR_MESSAGE,
+                      time: new Date().toISOString(),
+                    };
+                  }
+                }
+                throw err;
+              },
+            );
+          }
+          return result;
+        } catch (err) {
+          if (!(err instanceof HttpError)) {
+            healthState.databaseReachable = false;
+            if (isCredentialFailure(err)) {
+              healthState.lastCredentialError = {
+                message: CREDENTIALS_ERROR_MESSAGE,
+                time: new Date().toISOString(),
+              };
+            }
+          }
+          throw err;
+        }
+      };
+    },
+  });
+  const deps: ApiDependencies = { ...rawDeps, repo: trackedRepo };
+  const activeDeps = deps;
 
   // Health endpoint always responds even if Firebase is not configured
   router.get('/health', (_req, res) => {
     const configError = deps.getConfigError();
+    const error = configError || healthState.lastCredentialError?.message || null;
     res.json({
       status: 'ok',
       firebaseConfigured: !configError,
-      error: configError,
+      databaseReachable: healthState.databaseReachable,
+      error,
     });
   });
 
@@ -982,10 +1140,31 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
     const isUnauthenticated =
       code === 16 ||
       message.includes('UNAUTHENTICATED') ||
-      message.includes('Could not load the default credentials');
+      message.includes('Could not load the default credentials') ||
+      lowerMsg.includes('default credentials');
+
+    if (isUnauthenticated) {
+      healthState.databaseReachable = false;
+      healthState.lastCredentialError = {
+        message: CREDENTIALS_ERROR_MESSAGE,
+        time: new Date().toISOString(),
+      };
+      console.error('[api] google cloud auth error:', message);
+      res.status(503).json({
+        error: CREDENTIALS_ERROR_MESSAGE,
+      });
+      return;
+    }
 
     if (isServiceDisabled || isPermissionDenied) {
-      Promise.resolve(deps.getRuntimeServiceAccount ? deps.getRuntimeServiceAccount() : null)
+      if (isPermissionDenied) {
+        healthState.databaseReachable = false;
+        healthState.lastCredentialError = {
+          message: CREDENTIALS_ERROR_MESSAGE,
+          time: new Date().toISOString(),
+        };
+      }
+      Promise.resolve(activeDeps.getRuntimeServiceAccount ? activeDeps.getRuntimeServiceAccount() : null)
         .catch(() => null)
         .then((saEmail) => {
           if (res.headersSent) return;
@@ -1027,14 +1206,6 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
       console.error('[api] firestore not found error:', message);
       res.status(503).json({
         error: `Firestore database not found on project "${projectId}". Create a Native mode Firestore database in Firebase Console.`,
-      });
-      return;
-    }
-    if (isUnauthenticated) {
-      console.error('[api] google cloud auth error:', message);
-      res.status(503).json({
-        error:
-          'Google Cloud Application Default Credentials are missing or unauthorized for this project.',
       });
       return;
     }

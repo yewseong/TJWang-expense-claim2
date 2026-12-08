@@ -1,9 +1,13 @@
+import './server/processHandlers.ts';
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createProductionDependencies, createServerApp } from './server/app.ts';
-import { getFirebaseServerStatus } from './server/firebaseAdmin.ts';
+import {
+  createProductionDependencies,
+  createServerApp,
+  runStartupSeedCheck,
+} from './server/app.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,23 +18,6 @@ const isProduction = process.env.NODE_ENV === 'production';
 async function startServer() {
   const deps = createProductionDependencies();
   const app = createServerApp({ deps });
-
-  const fbStatus = getFirebaseServerStatus();
-  if (fbStatus.configured) {
-    try {
-      const seeded = await deps.repo.ensureReferenceDataSeeded();
-      if (seeded) {
-        console.log('[startup] Seeded initial Wang Group reference data in Firestore.');
-      }
-    } catch (err: unknown) {
-      console.error(
-        '[startup] Warning: unable to check/seed Firestore reference data on startup:',
-        (err as Error)?.message || err,
-      );
-    }
-  } else {
-    console.warn(`[startup] ${fbStatus.error}`);
-  }
 
   if (isProduction) {
     const distPath = path.resolve(__dirname, 'dist');
@@ -68,7 +55,12 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Wang Group Staff Claims Portal listening on http://localhost:${PORT}`);
+    // Run Firestore reference-data check in the background (15s timeout) so startup never blocks or crashes
+    void runStartupSeedCheck(deps, 15_000);
   });
 }
 
-startServer();
+void startServer().catch((err) => {
+  console.error('[startup] Fatal error starting HTTP server:', err);
+  process.exit(1);
+});
