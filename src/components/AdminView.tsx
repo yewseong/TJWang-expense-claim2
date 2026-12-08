@@ -78,6 +78,12 @@ export function AdminView({
   const [diagnostics, setDiagnostics] = useState<db.AdminDiagnostics | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState('');
+  const [receiptAiTesting, setReceiptAiTesting] = useState(false);
+  const [receiptAiTestResult, setReceiptAiTestResult] = useState<{
+    ok: boolean;
+    modelUsed?: string;
+    error?: string;
+  } | null>(null);
 
   const alreadyPurged =
     snapshot.auditLogs.some((l) => l.action === 'DEMO_DATA_PURGED') ||
@@ -867,6 +873,75 @@ export function AdminView({
                 {diagnostics.storageError && (
                   <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[13px] text-danger">
                     {diagnostics.storageError}
+                  </div>
+                )}
+                {diagnostics.receiptAi && (
+                  <div className="rounded-[12px] bg-canvas px-4 py-3.5 space-y-2.5 text-[13px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-medium text-label">Receipt AI</span>
+                        {diagnostics.receiptAi.apiKeyConfigured ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" strokeWidth={1.75} />
+                        ) : (
+                          <XCircle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={receiptAiTesting}
+                        onClick={() => {
+                          setReceiptAiTesting(true);
+                          setReceiptAiTestResult(null);
+                          db.testAdminReceiptAi()
+                            .then((res) => setReceiptAiTestResult(res))
+                            .catch((err: unknown) =>
+                              setReceiptAiTestResult({
+                                ok: false,
+                                error:
+                                  (err as Error)?.message || 'Unable to test Receipt AI.',
+                              }),
+                            )
+                            .finally(() => setReceiptAiTesting(false));
+                        }}
+                        className="apple-btn-secondary !min-h-[34px] !px-3.5 !text-[12px]"
+                      >
+                        {receiptAiTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {receiptAiTesting ? 'Testing...' : 'Test receipt AI'}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-label-secondary">
+                      <span>
+                        GEMINI_API_KEY set:{' '}
+                        <strong className="text-label">
+                          {diagnostics.receiptAi.apiKeyConfigured ? 'Yes' : 'No'}
+                        </strong>
+                      </span>
+                      <span>
+                        Primary:{' '}
+                        <span className="font-mono text-label">
+                          {diagnostics.receiptAi.primaryModel}
+                        </span>
+                      </span>
+                      <span>
+                        Fallback:{' '}
+                        <span className="font-mono text-label">
+                          {diagnostics.receiptAi.fallbackModel}
+                        </span>
+                      </span>
+                    </div>
+                    {receiptAiTestResult && (
+                      <div
+                        className={`rounded-[10px] px-3 py-2 text-[12px] ${
+                          receiptAiTestResult.ok
+                            ? 'bg-success-tint text-success'
+                            : 'bg-danger-tint text-danger'
+                        }`}
+                      >
+                        {receiptAiTestResult.ok
+                          ? `OK — model used: ${receiptAiTestResult.modelUsed}`
+                          : receiptAiTestResult.error}
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="text-[13px] text-label-secondary">

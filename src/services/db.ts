@@ -455,10 +455,23 @@ export interface AdminDiagnostics {
   storageReachable: boolean;
   storageError?: string;
   bootstrapEmailConfigured: boolean;
+  receiptAi?: {
+    apiKeyConfigured: boolean;
+    primaryModel: string;
+    fallbackModel: string;
+  };
 }
 
 export async function getAdminDiagnostics(): Promise<AdminDiagnostics> {
   return apiFetch('/api/admin/diagnostics', { isMutation: false });
+}
+
+export async function testAdminReceiptAi(): Promise<{
+  ok: boolean;
+  modelUsed?: string;
+  error?: string;
+}> {
+  return apiFetch('/api/admin/test-receipt-ai', { method: 'POST' });
 }
 
 export async function getDemoPurgePreview(): Promise<{

@@ -9,9 +9,17 @@ export interface FirebaseServerStatus {
   error: string | null;
 }
 
+export function normalizeStorageBucketName(raw: string | undefined | null): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^gs:\/\//i, '')
+    .replace(/[./]+$/, '')
+    .trim();
+}
+
 export function getFirebaseServerStatus(): FirebaseServerStatus {
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || '';
-  const storageBucket = process.env.FIREBASE_STORAGE_BUCKET?.trim() || '';
+  const storageBucket = normalizeStorageBucketName(process.env.FIREBASE_STORAGE_BUCKET);
   const missingVars: string[] = [];
 
   if (!projectId) missingVars.push('FIREBASE_PROJECT_ID');
@@ -32,10 +40,6 @@ export function getFirebaseServerStatus(): FirebaseServerStatus {
   };
 }
 
-function normalizeBucketName(raw: string): string {
-  return raw.trim().replace(/^gs:\/\//i, '').replace(/\/+$/, '');
-}
-
 let cachedApp: App | null = null;
 
 function ensureAdminApp(): App {
@@ -46,7 +50,7 @@ function ensureAdminApp(): App {
   if (cachedApp) return cachedApp;
 
   const projectId = process.env.FIREBASE_PROJECT_ID!.trim();
-  const storageBucket = normalizeBucketName(process.env.FIREBASE_STORAGE_BUCKET!);
+  const storageBucket = normalizeStorageBucketName(process.env.FIREBASE_STORAGE_BUCKET);
 
   if (getApps().length > 0) {
     cachedApp = getApps()[0];
@@ -69,7 +73,7 @@ export function getAdminAuth(): Auth {
 
 export function getAdminBucket() {
   const app = ensureAdminApp();
-  const bucketName = normalizeBucketName(process.env.FIREBASE_STORAGE_BUCKET!);
+  const bucketName = normalizeStorageBucketName(process.env.FIREBASE_STORAGE_BUCKET);
   return getStorage(app).bucket(bucketName);
 }
 

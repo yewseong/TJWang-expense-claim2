@@ -18,7 +18,13 @@ import {
   runStartupSeedCheck,
   type ApiDependencies,
 } from './app';
+import { normalizeStorageBucketName } from './firebaseAdmin';
 import { isRecoverableGoogleAuthError } from './processHandlers';
+import {
+  buildTestReceiptPngBuffer,
+  parseReceiptBufferWithMeta,
+  type GeminiModelsClient,
+} from './receiptParser';
 import {
   FakeAuthAdminService,
   InMemoryRepository,
@@ -40,6 +46,7 @@ async function createTestHarness(options?: {
   configError?: string | null;
   bootstrapAdminEmail?: string;
   runtimeServiceAccount?: string | null;
+  geminiClient?: GeminiModelsClient;
 }): Promise<TestHarness> {
   const repo = new InMemoryRepository();
   const storage = new InMemoryStorageService();
@@ -57,6 +64,7 @@ async function createTestHarness(options?: {
       getConfigError: () => options?.configError ?? null,
       getBootstrapAdminEmail: () => (options?.bootstrapAdminEmail ?? '').trim(),
       getRuntimeServiceAccount: async () => options?.runtimeServiceAccount ?? null,
+      geminiClient: options?.geminiClient,
     },
   });
 
@@ -1284,6 +1292,11 @@ describe('server API integration', () => {
       firestoreReachable: boolean;
       storageReachable: boolean;
       bootstrapEmailConfigured: boolean;
+      receiptAi: {
+        apiKeyConfigured: boolean;
+        primaryModel: string;
+        fallbackModel: string;
+      };
     }>(harness.baseUrl, '/api/admin/diagnostics', {
       token: 'tok-admin-diag',
     });
@@ -1294,6 +1307,11 @@ describe('server API integration', () => {
       firestoreReachable: true,
       storageReachable: true,
       bootstrapEmailConfigured: true,
+      receiptAi: {
+        apiKeyConfigured: expect.any(Boolean),
+        primaryModel: expect.any(String),
+        fallbackModel: expect.any(String),
+      },
     });
 
     // Firestore/Storage failure sets reachable flags to false cleanly
@@ -1586,6 +1604,161 @@ describe('server API integration', () => {
       else process.env.FIREBASE_STORAGE_BUCKET = prevBucket;
     }
   });
+
+  it('handles receipt AI fallback, thinkingConfig retry, error details, bucket normalization, and admin test-receipt-ai', async () => {
+    const sampleJson = JSON.stringify({
+      merchant: 'Test Kopitiam',
+      receiptNo: 'RCP-01',
+      receiptDate: '2026-12-08',
+      currency: 'MYR',
+      totalAmount: 1.0,
+      sstAmount: 0,
+      sstRegistrationNo: '',
+      eInvoiceUuid: '',
+      suggestedCategory: 'Meals & Refreshments',
+      description: 'Test receipt',
+      isReadable: true,
+      confidence: {
+        merchant: 0.95,
+        receiptNo: 0.9,
+        receiptDate: 0.95,
+        currency: 0.99,
+        totalAmount: 0.95,
+        sstAmount: 0.95,
+        sstRegistrationNo: 0.9,
+        eInvoiceUuid: 0.9,
+        suggestedCategory: 0.9,
+        description: 0.9,
+      },
+    });
+    const pngBuffer = buildTestReceiptPngBuffer();
+    expect(pngBuffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+
+    // 1. Primary returns 404 -> fallback model is called and its result is returned
+    const calls404: Array<{ model: string; hasThinking: boolean }> = [];
+    const client404: GeminiModelsClient = {
+      models: {
+        async generateContent(req) {
+          calls404.push({
+            model: req.model,
+            hasThinking: Boolean(req.config && 'thinkingConfig' in req.config),
+          });
+          if (req.model === 'gemini-4-hydrogen') {
+            throw Object.assign(
+              new Error('models/gemini-4-hydrogen is not found for API version v1beta'),
+              { status: 404 },
+            );
+          }
+          return { text: sampleJson };
+        },
+      },
+    };
+    const res404 = await parseReceiptBufferWithMeta({
+      buffer: pngBuffer,
+      mimeType: 'image/png',
+      client: client404,
+      retryDelayMs: 0,
+    });
+    expect(res404.modelUsed).toBe('gemini-flash-latest');
+    expect(res404.data.merchant).toBe('Test Kopitiam');
+    expect(calls404).toEqual([
+      { model: 'gemini-4-hydrogen', hasThinking: true },
+      { model: 'gemini-flash-latest', hasThinking: false },
+    ]);
+
+    // 2. Primary returns 400 with thinkingConfig -> same model retried without thinkingConfig
+    const calls400: Array<{ model: string; hasThinking: boolean }> = [];
+    const client400: GeminiModelsClient = {
+      models: {
+        async generateContent(req) {
+          const hasThinking = Boolean(req.config && 'thinkingConfig' in req.config);
+          calls400.push({ model: req.model, hasThinking });
+          if (hasThinking) {
+            throw Object.assign(new Error('thinkingConfig is not supported'), { status: 400 });
+          }
+          return { text: sampleJson };
+        },
+      },
+    };
+    const res400 = await parseReceiptBufferWithMeta({
+      buffer: pngBuffer,
+      mimeType: 'image/png',
+      client: client400,
+      retryDelayMs: 0,
+    });
+    expect(res400.modelUsed).toBe('gemini-4-hydrogen');
+    expect(calls400).toEqual([
+      { model: 'gemini-4-hydrogen', hasThinking: true },
+      { model: 'gemini-4-hydrogen', hasThinking: false },
+    ]);
+
+    // 3. Both fail with 500 -> error message contains "Gemini 500" and the friendly sentence
+    const client500: GeminiModelsClient = {
+      models: {
+        async generateContent() {
+          throw Object.assign(new Error('Upstream model backend unavailable'), { status: 500 });
+        },
+      },
+    };
+    await expect(
+      parseReceiptBufferWithMeta({
+        buffer: pngBuffer,
+        mimeType: 'image/png',
+        client: client500,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(
+      /Unable to read receipt automatically \(Gemini 500: Upstream model backend unavailable\)\. You can fill in the expense line manually\./,
+    );
+
+    // 4. 401 -> existing "API key authentication failed" message, no fallback call
+    const calls401: string[] = [];
+    const client401: GeminiModelsClient = {
+      models: {
+        async generateContent(req) {
+          calls401.push(req.model);
+          throw Object.assign(new Error('API key not valid'), { status: 401 });
+        },
+      },
+    };
+    await expect(
+      parseReceiptBufferWithMeta({
+        buffer: pngBuffer,
+        mimeType: 'image/png',
+        client: client401,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/API key authentication failed/);
+    expect(calls401).toEqual(['gemini-4-hydrogen']);
+
+    // 5. Bucket name normalization
+    expect(normalizeStorageBucketName('gs://tjw-expense-claim.firebasestorage.app./ ')).toBe(
+      'tjw-expense-claim.firebasestorage.app',
+    );
+
+    // 6. Admin /api/admin/test-receipt-ai endpoint (admin-only, returns modelUsed)
+    const harness = await createTestHarness({ geminiClient: client404 });
+    seedUser(harness, { id: 'emp-ai', token: 'tok-emp-ai', roles: ['EMPLOYEE'] });
+    seedUser(harness, { id: 'adm-ai', token: 'tok-adm-ai', roles: ['EMPLOYEE', 'ADMIN'] });
+
+    const nonAdminTest = await apiJson(harness.baseUrl, '/api/admin/test-receipt-ai', {
+      method: 'POST',
+      token: 'tok-emp-ai',
+    });
+    expect(nonAdminTest.status).toBe(403);
+
+    const adminTest = await apiJson<{ ok: boolean; modelUsed?: string }>(
+      harness.baseUrl,
+      '/api/admin/test-receipt-ai',
+      { method: 'POST', token: 'tok-adm-ai' },
+    );
+    expect(adminTest.status).toBe(200);
+    expect(adminTest.data).toEqual({
+      ok: true,
+      modelUsed: 'gemini-flash-latest',
+    });
+  });
 });
+
 
 

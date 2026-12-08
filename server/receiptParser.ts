@@ -1,9 +1,40 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { deflateSync } from 'node:zlib';
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  Type,
+  type GenerateContentParameters,
+} from '@google/genai';
 import type { AIExtractedData } from '../src/types/index.ts';
 import { HttpError } from './workflow.ts';
 
+export const DEFAULT_PRIMARY_RECEIPT_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_FALLBACK_RECEIPT_MODEL = 'gemini-flash-latest';
+
+export function getReceiptModelConfig(): {
+  primaryModel: string;
+  fallbackModel: string;
+} {
+  return {
+    primaryModel: process.env.GEMINI_RECEIPT_MODEL?.trim() || DEFAULT_PRIMARY_RECEIPT_MODEL,
+    fallbackModel:
+      process.env.GEMINI_RECEIPT_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_RECEIPT_MODEL,
+  };
+}
+
 export const RECEIPT_MODEL =
-  process.env.GEMINI_RECEIPT_MODEL?.trim() || 'gemini-4-hydrogen';
+  process.env.GEMINI_RECEIPT_MODEL?.trim() || DEFAULT_PRIMARY_RECEIPT_MODEL;
+
+export interface GeminiModelsClient {
+  models: {
+    generateContent(params: GenerateContentParameters): Promise<{ text?: string }>;
+  };
+}
+
+export function isGeminiApiKeyConfigured(): boolean {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+}
 
 const ALLOWED_RECEIPT_MIMES = new Set([
   'image/jpeg',
@@ -16,11 +47,11 @@ const ALLOWED_RECEIPT_MIMES = new Set([
 const DEFAULT_CATEGORIES =
   'Travel – Mileage, Travel – Tolls & Parking, Travel – Transport, Travel – Airfare & Accommodation, Meals & Refreshments, Entertainment, Postage & Courier, Printing & Stationery, Telephone & Internet, Professional & Filing Fees, Training & Subscriptions, Medical, Miscellaneous';
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+function getGeminiClient(): GeminiModelsClient | null {
+  if (!isGeminiApiKeyConfigured()) {
     return null;
   }
+  const apiKey = process.env.GEMINI_API_KEY!.trim();
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -31,19 +62,115 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function callWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+function sanitizeSecretText(text: string): string {
+  let out = text;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (apiKey) {
+    out = out.split(apiKey).join('[REDACTED]');
+  }
+  out = out.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
+  out = out.replace(/((?:api_?key|key)=)[^\s&"']+/gi, '$1[REDACTED]');
+  return out;
+}
+
+function extractGeminiErrorInfo(err: unknown): { status: number; message: string } {
+  const errObj = (err && typeof err === 'object' ? err : {}) as {
+    status?: unknown;
+    statusCode?: unknown;
+    code?: unknown;
+    message?: unknown;
+    response?: { status?: unknown };
+  };
+
+  let rawMessage =
+    err instanceof Error
+      ? err.message
+      : errObj.message !== undefined
+        ? String(errObj.message)
+        : String(err || 'Unknown error');
+
+  let parsedStatus: number | undefined;
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: { code?: unknown; message?: unknown };
+      };
+      if (parsed?.error) {
+        if (typeof parsed.error.code === 'number') {
+          parsedStatus = parsed.error.code;
+        }
+        if (typeof parsed.error.message === 'string' && parsed.error.message.trim()) {
+          rawMessage = parsed.error.message;
+        }
+      }
+    } catch {
+      // keep rawMessage as-is
+    }
+  }
+
+  let status: number | undefined;
+  for (const candidate of [
+    errObj.status,
+    errObj.statusCode,
+    errObj.code,
+    errObj.response?.status,
+    parsedStatus,
+  ]) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+      status = candidate;
+      break;
+    }
+    if (typeof candidate === 'string' && /^\d{3}$/.test(candidate.trim())) {
+      status = Number(candidate.trim());
+      break;
+    }
+  }
+
+  return {
+    status: status ?? 500,
+    message: sanitizeSecretText(rawMessage),
+  };
+}
+
+function supportsThinkingConfig(modelId: string): boolean {
+  const lower = modelId.trim().toLowerCase();
+  return lower.startsWith('gemini-3') || lower.startsWith('gemini-4');
+}
+
+function shouldTryFallbackModel(status: number, message: string): boolean {
+  if (status === 401 || status === 403 || status === 429) {
+    return false;
+  }
+  if (status === 400 || status === 404) {
+    return true;
+  }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('not found') ||
+    lower.includes('is not supported') ||
+    lower.includes('unsupported') ||
+    lower.includes('thinking')
+  );
+}
+
+async function callWithRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries = 2,
+  retryDelayMs = 600,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
     } catch (err: unknown) {
       lastError = err;
-      const status = (err as { status?: number })?.status;
-      if (status && status >= 400 && status < 500 && status !== 429) {
+      const { status } = extractGeminiErrorInfo(err);
+      if (status >= 400 && status < 500 && status !== 429) {
         throw err;
       }
-      if (attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+      if (attempt < maxRetries && retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
       }
     }
   }
@@ -67,7 +194,8 @@ const receiptResponseSchema = {
     },
     currency: {
       type: Type.STRING,
-      description: '3-letter ISO currency code, e.g. MYR, SGD, USD. Default MYR if RM or Malaysian receipt.',
+      description:
+        '3-letter ISO currency code, e.g. MYR, SGD, USD. Default MYR if RM or Malaysian receipt.',
     },
     totalAmount: {
       type: Type.NUMBER,
@@ -91,11 +219,13 @@ const receiptResponseSchema = {
     },
     description: {
       type: Type.STRING,
-      description: 'Short clear description of the expense (e.g. Client lunch at Kopitiam, Grab ride to LHDN JB).',
+      description:
+        'Short clear description of the expense (e.g. Client lunch at Kopitiam, Grab ride to LHDN JB).',
     },
     isReadable: {
       type: Type.BOOLEAN,
-      description: 'True if the receipt/document is sufficiently clear to read key details; false if blurry, blank, or unreadable.',
+      description:
+        'True if the receipt/document is sufficiently clear to read key details; false if blurry, blank, or unreadable.',
     },
     confidence: {
       type: Type.OBJECT,
@@ -142,11 +272,13 @@ const receiptResponseSchema = {
   ],
 };
 
-export async function parseReceiptBuffer(params: {
+export async function parseReceiptBufferWithMeta(params: {
   buffer: Buffer;
   mimeType: string;
   categories?: string[];
-}): Promise<AIExtractedData> {
+  client?: GeminiModelsClient;
+  retryDelayMs?: number;
+}): Promise<{ data: AIExtractedData; modelUsed: string }> {
   const normalizedMime = (params.mimeType || 'image/jpeg').toLowerCase();
   if (!ALLOWED_RECEIPT_MIMES.has(normalizedMime)) {
     throw new HttpError(
@@ -155,7 +287,7 @@ export async function parseReceiptBuffer(params: {
     );
   }
 
-  const ai = getGeminiClient();
+  const ai = params.client ?? getGeminiClient();
   if (!ai) {
     throw new HttpError(
       503,
@@ -177,31 +309,35 @@ Instructions:
 3. Provide honest confidence scores between 0.0 and 1.0 for every field. If a field is partially obscured, guessed, or missing on the receipt, give it a lower confidence (< 0.8) so the staff member knows to double-check it.`;
 
   const cleanBase64 = params.buffer.toString('base64');
-  const supportsThinkingLevel = /^gemini-(3|4)/i.test(RECEIPT_MODEL);
+  const { primaryModel, fallbackModel } = getReceiptModelConfig();
+  const retryDelayMs = params.retryDelayMs ?? 600;
 
-  try {
-    const response = await callWithRetry(() =>
-      ai.models.generateContent({
-        model: RECEIPT_MODEL,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
-                data: cleanBase64,
+  const invokeModel = async (modelId: string, withThinking: boolean): Promise<AIExtractedData> => {
+    const response = await callWithRetry(
+      () =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
+                  data: cleanBase64,
+                },
               },
-            },
-            { text: promptText },
-          ],
-        },
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: receiptResponseSchema,
-          ...(supportsThinkingLevel
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-        },
-      }),
+              { text: promptText },
+            ],
+          },
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: receiptResponseSchema,
+            ...(withThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+          },
+        }),
+      2,
+      retryDelayMs,
     );
 
     const rawText = (response.text ?? '').trim();
@@ -211,28 +347,199 @@ Instructions:
         'Gemini returned an empty response. Please enter the receipt details manually.',
       );
     }
-
     return JSON.parse(rawText) as AIExtractedData;
-  } catch (err: unknown) {
-    if (err instanceof HttpError) throw err;
-    const errorObj = err as { status?: number; message?: string };
-    console.error('[parse-receipt] error:', errorObj?.message || err);
-    const status = errorObj?.status || 500;
-    if (status === 403 || status === 401) {
+  };
+
+  const runModelWithThinkingRetry = async (modelId: string): Promise<AIExtractedData> => {
+    const useThinking = supportsThinkingConfig(modelId);
+    try {
+      return await invokeModel(modelId, useThinking);
+    } catch (err: unknown) {
+      if (err instanceof HttpError) throw err;
+      const info = extractGeminiErrorInfo(err);
+      console.error('[parse-receipt] error', {
+        model: modelId,
+        status: info.status,
+        message: info.message,
+      });
+
+      if (info.status === 401 || info.status === 403 || info.status === 429) {
+        throw err;
+      }
+
+      if (useThinking && info.status === 400) {
+        try {
+          return await invokeModel(modelId, false);
+        } catch (retryErr: unknown) {
+          if (retryErr instanceof HttpError) throw retryErr;
+          const retryInfo = extractGeminiErrorInfo(retryErr);
+          console.error('[parse-receipt] error', {
+            model: modelId,
+            status: retryInfo.status,
+            message: retryInfo.message,
+          });
+          throw retryErr;
+        }
+      }
+
+      throw err;
+    }
+  };
+
+  try {
+    const data = await runModelWithThinkingRetry(primaryModel);
+    console.log(`[parse-receipt] ok model=${primaryModel}`);
+    return { data, modelUsed: primaryModel };
+  } catch (primaryErr: unknown) {
+    if (primaryErr instanceof HttpError) throw primaryErr;
+    const primaryInfo = extractGeminiErrorInfo(primaryErr);
+
+    if (primaryInfo.status === 401 || primaryInfo.status === 403) {
       throw new HttpError(
-        status,
+        primaryInfo.status,
         'API key authentication failed. Check your API key in Settings > Secrets, or enter the receipt manually.',
       );
     }
-    if (status === 429) {
+    if (primaryInfo.status === 429) {
       throw new HttpError(
         429,
         'Receipt reader quota temporarily reached. Please retry or fill in the line manually.',
       );
     }
+
+    let finalInfo = primaryInfo;
+
+    if (
+      fallbackModel &&
+      fallbackModel !== primaryModel &&
+      shouldTryFallbackModel(primaryInfo.status, primaryInfo.message)
+    ) {
+      try {
+        const fallbackData = await runModelWithThinkingRetry(fallbackModel);
+        console.log(`[parse-receipt] ok model=${fallbackModel}`);
+        return { data: fallbackData, modelUsed: fallbackModel };
+      } catch (fallbackErr: unknown) {
+        if (fallbackErr instanceof HttpError) throw fallbackErr;
+        finalInfo = extractGeminiErrorInfo(fallbackErr);
+        if (finalInfo.status === 401 || finalInfo.status === 403) {
+          throw new HttpError(
+            finalInfo.status,
+            'API key authentication failed. Check your API key in Settings > Secrets, or enter the receipt manually.',
+          );
+        }
+        if (finalInfo.status === 429) {
+          throw new HttpError(
+            429,
+            'Receipt reader quota temporarily reached. Please retry or fill in the line manually.',
+          );
+        }
+      }
+    }
+
+    const snippet = finalInfo.message.replace(/\s+/g, ' ').trim().slice(0, 160);
+    const causePart = snippet ? `Gemini ${finalInfo.status}: ${snippet}` : `Gemini ${finalInfo.status}`;
     throw new HttpError(
       500,
-      'Unable to read receipt automatically right now. You can fill in the expense line manually.',
+      `Unable to read receipt automatically (${causePart}). You can fill in the expense line manually.`,
     );
   }
+}
+
+export async function parseReceiptBuffer(params: {
+  buffer: Buffer;
+  mimeType: string;
+  categories?: string[];
+  client?: GeminiModelsClient;
+  retryDelayMs?: number;
+}): Promise<AIExtractedData> {
+  const result = await parseReceiptBufferWithMeta(params);
+  return result.data;
+}
+
+// 5x7 bitmap glyphs for "TEST RECEIPT RM 1.00"
+const TINY_FONT: Record<string, string[]> = {
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'],
+  I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+  ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
+};
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Buffer): Buffer {
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+export function buildTestReceiptPngBuffer(): Buffer {
+  const text = 'TEST RECEIPT RM 1.00';
+  const scale = 2;
+  const padX = 10;
+  const padY = 10;
+  const charStride = 6;
+  const width = padX * 2 + text.length * charStride * scale;
+  const height = padY * 2 + 7 * scale;
+
+  const rowBytes = 1 + width;
+  const raw = Buffer.alloc(rowBytes * height, 255);
+  for (let y = 0; y < height; y++) {
+    raw[y * rowBytes] = 0; // PNG filter type 0
+  }
+
+  for (let i = 0; i < text.length; i++) {
+    const glyph = TINY_FONT[text[i]] || TINY_FONT[' '];
+    const baseX = padX + i * charStride * scale;
+    for (let gy = 0; gy < 7; gy++) {
+      for (let gx = 0; gx < 5; gx++) {
+        if (glyph[gy][gx] === '1') {
+          for (let sy = 0; sy < scale; sy++) {
+            for (let sx = 0; sx < scale; sx++) {
+              const px = baseX + gx * scale + sx;
+              const py = padY + gy * scale + sy;
+              raw[py * rowBytes + 1 + px] = 20;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 0; // grayscale
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const idat = deflateSync(raw);
+  return Buffer.concat([
+    signature,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', idat),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ]);
 }

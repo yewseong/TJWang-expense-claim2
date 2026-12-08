@@ -2,7 +2,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import multer, { MulterError } from 'multer';
 import type { Attachment, StoredAttachmentRecord, User } from '../src/types/index.ts';
 import { canAccessAdmin, canEditClaim, canViewClaim } from '../src/domain/permissions.ts';
-import { getFirebaseServerStatus, getRuntimeServiceAccountEmail } from './firebaseAdmin.ts';
+import {
+  getFirebaseServerStatus,
+  getRuntimeServiceAccountEmail,
+  normalizeStorageBucketName,
+} from './firebaseAdmin.ts';
 import {
   FirestoreAuthAdminService,
   FirestoreRepository,
@@ -14,7 +18,14 @@ import {
   type DecodedAuthUser,
   type StorageService,
 } from './repository.ts';
-import { parseReceiptBuffer } from './receiptParser.ts';
+import {
+  buildTestReceiptPngBuffer,
+  getReceiptModelConfig,
+  isGeminiApiKeyConfigured,
+  parseReceiptBuffer,
+  parseReceiptBufferWithMeta,
+  type GeminiModelsClient,
+} from './receiptParser.ts';
 import {
   adminApproveOrRejectSignupServer,
   adminCreateGLAccountServer,
@@ -87,11 +98,7 @@ function isCredentialFailure(err: unknown): boolean {
 }
 
 function normalizeEnvBucketName(): string {
-  return (
-    process.env.FIREBASE_STORAGE_BUCKET?.trim()
-      .replace(/^gs:\/\//i, '')
-      .replace(/\/+$/, '') || '(unset)'
-  );
+  return normalizeStorageBucketName(process.env.FIREBASE_STORAGE_BUCKET) || '(unset)';
 }
 
 function formatBucketNotFoundMessage(bucketName: string, projectId: string): string {
@@ -106,6 +113,7 @@ export interface ApiDependencies {
   getBootstrapAdminEmail?: () => string;
   getRuntimeServiceAccount?: () => Promise<string | null>;
   healthState?: RuntimeHealthState;
+  geminiClient?: GeminiModelsClient;
 }
 
 interface AuthedRequest extends Request {
@@ -534,6 +542,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         buffer,
         mimeType: mimeType || 'image/jpeg',
         categories,
+        client: deps.geminiClient,
       });
       res.json({ data });
     }),
@@ -730,6 +739,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
             buffer: req.file.buffer,
             mimeType: contentType,
             categories,
+            client: deps.geminiClient,
           });
         } catch (err: unknown) {
           aiError =
@@ -1103,6 +1113,8 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         checkStorage(),
       ]);
 
+      const { primaryModel, fallbackModel } = getReceiptModelConfig();
+
       res.json({
         serviceAccountEmail,
         firebaseConfigured: !deps.getConfigError(),
@@ -1110,7 +1122,43 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         storageReachable: storageCheck.reachable,
         ...(storageCheck.error ? { storageError: storageCheck.error } : {}),
         bootstrapEmailConfigured: Boolean(bootstrapEmail),
+        receiptAi: {
+          apiKeyConfigured: isGeminiApiKeyConfigured(),
+          primaryModel,
+          fallbackModel,
+        },
       });
+    }),
+  );
+
+  router.post(
+    '/admin/test-receipt-ai',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      if (!canAccessAdmin(req.actor!)) {
+        throw new HttpError(403, 'Admin access required.');
+      }
+
+      try {
+        const result = await parseReceiptBufferWithMeta({
+          buffer: buildTestReceiptPngBuffer(),
+          mimeType: 'image/png',
+          client: deps.geminiClient,
+        });
+        res.json({
+          ok: true,
+          modelUsed: result.modelUsed,
+        });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : 'Unable to reach Receipt AI.';
+        res.json({
+          ok: false,
+          error: message,
+        });
+      }
     }),
   );
 
