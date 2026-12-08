@@ -1474,5 +1474,118 @@ describe('server API integration', () => {
     expect(permErr.data.error).toContain('sa-check@project.iam.gserviceaccount.com');
     expect(permErr.data.error).toContain('roles/datastore.user');
   });
+
+  it('returns clear 503 messages for missing bucket or storage permission errors, keeps >10 MB at 413, and reports storageError in diagnostics', async () => {
+    const harness = await createTestHarness({
+      runtimeServiceAccount: 'storage-sa@project.iam.gserviceaccount.com',
+    });
+    seedUser(harness, {
+      id: 'emp-up',
+      token: 'tok-emp-up',
+      roles: ['EMPLOYEE'],
+    });
+    seedUser(harness, {
+      id: 'adm-up',
+      token: 'tok-adm-up',
+      roles: ['EMPLOYEE', 'ADMIN'],
+    });
+
+    const prevProjectId = process.env.FIREBASE_PROJECT_ID;
+    const prevBucket = process.env.FIREBASE_STORAGE_BUCKET;
+    process.env.FIREBASE_PROJECT_ID = 'tjw-test-proj';
+    process.env.FIREBASE_STORAGE_BUCKET = 'tjw-test-proj.firebasestorage.app';
+
+    try {
+      // 1. Missing bucket (404 / "The specified bucket does not exist.") -> 503 with bucket-not-found guidance
+      harness.storage.uploadFile = async () => {
+        throw { code: 404, message: 'The specified bucket does not exist.' };
+      };
+      const missingBucketForm = new FormData();
+      missingBucketForm.append(
+        'file',
+        new Blob([Buffer.from('fake-jpeg-bytes')], { type: 'image/jpeg' }),
+        'receipt.jpg',
+      );
+      const missingRes = await fetch(
+        `${harness.baseUrl}/api/claims/clm-up-1/lines/ln-up-1/attachments`,
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer tok-emp-up' },
+          body: missingBucketForm,
+        },
+      );
+      expect(missingRes.status).toBe(503);
+      const missingJson = (await missingRes.json()) as { error: string };
+      expect(missingJson.error).toContain(
+        'Receipt storage bucket "tjw-test-proj.firebasestorage.app" was not found on project "tjw-test-proj"',
+      );
+      expect(missingJson.error).toContain('FIREBASE_STORAGE_BUCKET');
+
+      // 2. Storage permission denied (403 "does not have storage.objects.create access") -> 503 Cloud Storage permission message
+      harness.storage.uploadFile = async () => {
+        throw Object.assign(
+          new Error(
+            'Caller does not have storage.objects.create access to the Google Cloud Storage object.',
+          ),
+          { code: 403 },
+        );
+      };
+      const permForm = new FormData();
+      permForm.append(
+        'file',
+        new Blob([Buffer.from('fake-jpeg-bytes')], { type: 'image/jpeg' }),
+        'receipt.jpg',
+      );
+      const permRes = await fetch(
+        `${harness.baseUrl}/api/claims/clm-up-2/lines/ln-up-2/attachments`,
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer tok-emp-up' },
+          body: permForm,
+        },
+      );
+      expect(permRes.status).toBe(503);
+      const permJson = (await permRes.json()) as { error: string };
+      expect(permJson.error).toContain('Cloud Storage permission denied');
+      expect(permJson.error).toContain('tjw-test-proj.firebasestorage.app');
+      expect(permJson.error).toContain('storage-sa@project.iam.gserviceaccount.com');
+      expect(permJson.error).toContain('roles/storage.objectAdmin');
+
+      // 3. File over 10 MB still returns 413
+      const oversizedForm = new FormData();
+      oversizedForm.append(
+        'file',
+        new Blob([Buffer.alloc(10 * 1024 * 1024 + 1024, 0x61)], { type: 'image/jpeg' }),
+        'huge.jpg',
+      );
+      const oversizedRes = await fetch(
+        `${harness.baseUrl}/api/claims/clm-up-3/lines/ln-up-3/attachments`,
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer tok-emp-up' },
+          body: oversizedForm,
+        },
+      );
+      expect(oversizedRes.status).toBe(413);
+
+      // 4. Diagnostics checks bucketExists() and returns storageError when false
+      harness.storage.bucketExists = async () => false;
+      const diagRes = await apiJson<{
+        storageReachable: boolean;
+        storageError?: string;
+      }>(harness.baseUrl, '/api/admin/diagnostics', { token: 'tok-adm-up' });
+      expect(diagRes.status).toBe(200);
+      expect(diagRes.data.storageReachable).toBe(false);
+      expect(diagRes.data.storageError).toContain(
+        'Receipt storage bucket "tjw-test-proj.firebasestorage.app" was not found on project "tjw-test-proj"',
+      );
+    } finally {
+      if (prevProjectId === undefined) delete process.env.FIREBASE_PROJECT_ID;
+      else process.env.FIREBASE_PROJECT_ID = prevProjectId;
+      if (prevBucket === undefined) delete process.env.FIREBASE_STORAGE_BUCKET;
+      else process.env.FIREBASE_STORAGE_BUCKET = prevBucket;
+    }
+  });
 });
+
 

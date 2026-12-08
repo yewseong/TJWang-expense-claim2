@@ -327,13 +327,17 @@ export function ClaimEditorView({
       }));
     } catch (err: unknown) {
       setScanningLineIds((prev) => ({ ...prev, [lineId]: false }));
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : typeof err === 'string' && err.trim()
+            ? err
+            : 'Failed to upload receipt. Please check your connection and try again.';
       setAiMessages((prev) => ({
         ...prev,
         [lineId]: {
           type: 'error',
-          text:
-            (err as Error)?.message ||
-            'Failed to upload receipt. Please check your connection and try again.',
+          text: message,
         },
       }));
     }

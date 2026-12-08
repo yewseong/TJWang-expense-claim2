@@ -864,6 +864,11 @@ export function AdminView({
                     </div>
                   ))}
                 </div>
+                {diagnostics.storageError && (
+                  <div className="rounded-[12px] bg-danger-tint px-4 py-3 text-[13px] text-danger">
+                    {diagnostics.storageError}
+                  </div>
+                )}
                 <div className="text-[13px] text-label-secondary">
                   <span className="font-medium text-label">Runtime service account:</span>{' '}
                   <span className="font-mono text-label break-all">

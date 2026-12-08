@@ -80,20 +80,29 @@ async function apiFetch<T>(
     );
   }
 
+  const rawText = await response.text().catch(() => '');
   let json: Record<string, unknown> = {};
-  try {
-    json = (await response.json()) as Record<string, unknown>;
-  } catch {
-    json = {};
+  if (rawText) {
+    try {
+      json = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      json = {};
+    }
   }
 
   if (!response.ok) {
+    const trimmedText = rawText.trim();
+    const plainFallback =
+      trimmedText && !trimmedText.startsWith('<') ? trimmedText.slice(0, 500) : '';
     const msg =
       typeof json.error === 'string' && json.error
         ? json.error
-        : mutation
-          ? 'Could not save — please check your input and try again.'
-          : 'Request failed. Please try again.';
+        : typeof json.message === 'string' && json.message
+          ? json.message
+          : plainFallback ||
+            (mutation
+              ? 'Could not save — please check your input and try again.'
+              : 'Request failed. Please try again.');
     throw new ApiRequestError(
       msg,
       response.status,
@@ -444,6 +453,7 @@ export interface AdminDiagnostics {
   firebaseConfigured: boolean;
   firestoreReachable: boolean;
   storageReachable: boolean;
+  storageError?: string;
   bootstrapEmailConfigured: boolean;
 }
 

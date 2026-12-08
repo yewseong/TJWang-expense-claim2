@@ -129,11 +129,29 @@ export interface ClaimsRepository {
   runTransaction<T>(fn: (tx: RepoTransaction) => Promise<T>): Promise<T>;
 }
 
+export class StorageServiceError extends Error {
+  bucket: string;
+  status?: number;
+  cause?: unknown;
+
+  constructor(
+    message: string,
+    options: { bucket: string; status?: number; cause?: unknown },
+  ) {
+    super(message);
+    this.name = 'StorageServiceError';
+    this.bucket = options.bucket;
+    this.status = options.status;
+    this.cause = options.cause;
+  }
+}
+
 export interface StorageService {
   uploadFile(storagePath: string, buffer: Buffer, contentType: string): Promise<void>;
   downloadFile(storagePath: string): Promise<{ buffer: Buffer; contentType: string } | null>;
   deleteFile(storagePath: string): Promise<void>;
   listFiles(prefix: string, maxResults?: number): Promise<string[]>;
+  bucketExists?(): Promise<boolean>;
 }
 
 export interface DecodedAuthUser {
@@ -655,43 +673,130 @@ export class FirestoreRepository implements ClaimsRepository {
   }
 }
 
+function extractNumericStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const e = err as {
+    status?: unknown;
+    statusCode?: unknown;
+    code?: unknown;
+    response?: { status?: unknown };
+  };
+  for (const candidate of [e.status, e.statusCode, e.code, e.response?.status]) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+      return candidate;
+    }
+    if (typeof candidate === 'string' && /^\d{3}$/.test(candidate.trim())) {
+      return Number(candidate.trim());
+    }
+  }
+  return undefined;
+}
+
+function getRawErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && 'message' in err) {
+    return String((err as { message?: unknown }).message || '');
+  }
+  return String(err || 'Unknown storage error');
+}
+
+function toStorageServiceError(
+  bucketName: string,
+  err: unknown,
+  statusOverride?: number,
+): StorageServiceError {
+  if (err instanceof StorageServiceError) return err;
+  const status = statusOverride ?? extractNumericStatus(err);
+  const message = getRawErrorMessage(err);
+  return new StorageServiceError(message, {
+    bucket: bucketName,
+    status,
+    cause: err,
+  });
+}
+
 export class FirestoreStorageService implements StorageService {
   async uploadFile(storagePath: string, buffer: Buffer, contentType: string): Promise<void> {
     const bucket = getAdminBucket();
-    const file = bucket.file(storagePath);
-    await file.save(buffer, {
-      resumable: false,
-      metadata: {
-        contentType,
-      },
-    });
+    try {
+      const file = bucket.file(storagePath);
+      await file.save(buffer, {
+        resumable: false,
+        metadata: {
+          contentType,
+        },
+      });
+    } catch (err: unknown) {
+      throw toStorageServiceError(bucket.name, err);
+    }
   }
 
   async downloadFile(
     storagePath: string,
   ): Promise<{ buffer: Buffer; contentType: string } | null> {
     const bucket = getAdminBucket();
-    const file = bucket.file(storagePath);
-    const [exists] = await file.exists();
-    if (!exists) return null;
-    const [[buffer], [metadata]] = await Promise.all([file.download(), file.getMetadata()]);
-    return {
-      buffer,
-      contentType: String(metadata.contentType || 'application/octet-stream'),
-    };
+    try {
+      const file = bucket.file(storagePath);
+      const [[buffer], [metadata]] = await Promise.all([file.download(), file.getMetadata()]);
+      return {
+        buffer,
+        contentType: String(metadata.contentType || 'application/octet-stream'),
+      };
+    } catch (err: unknown) {
+      const status = extractNumericStatus(err);
+      const message = getRawErrorMessage(err);
+      const lower = message.toLowerCase();
+      if (status === 404) {
+        if (lower.includes('bucket does not exist')) {
+          throw toStorageServiceError(bucket.name, err, 404);
+        }
+        try {
+          const [bucketExists] = await bucket.exists();
+          if (!bucketExists) {
+            throw new StorageServiceError('The specified bucket does not exist.', {
+              bucket: bucket.name,
+              status: 404,
+              cause: err,
+            });
+          }
+          return null;
+        } catch (bucketErr: unknown) {
+          throw toStorageServiceError(bucket.name, bucketErr);
+        }
+      }
+      throw toStorageServiceError(bucket.name, err);
+    }
   }
 
   async deleteFile(storagePath: string): Promise<void> {
     const bucket = getAdminBucket();
-    await bucket.file(storagePath).delete({ ignoreNotFound: true });
+    try {
+      await bucket.file(storagePath).delete({ ignoreNotFound: true });
+    } catch (err: unknown) {
+      throw toStorageServiceError(bucket.name, err);
+    }
   }
 
   async listFiles(prefix: string, maxResults?: number): Promise<string[]> {
     const bucket = getAdminBucket();
-    const [files] = await bucket.getFiles(
-      maxResults !== undefined ? { prefix, maxResults } : { prefix },
-    );
-    return files.map((f) => f.name);
+    try {
+      const [files] = await bucket.getFiles(
+        maxResults !== undefined ? { prefix, maxResults } : { prefix },
+      );
+      return files.map((f) => f.name);
+    } catch (err: unknown) {
+      throw toStorageServiceError(bucket.name, err);
+    }
+  }
+
+  async bucketExists(): Promise<boolean> {
+    const bucket = getAdminBucket();
+    try {
+      const [exists] = await bucket.exists();
+      return exists;
+    } catch (err: unknown) {
+      throw toStorageServiceError(bucket.name, err);
+    }
   }
 }
 
@@ -1063,6 +1168,10 @@ export class InMemoryStorageService implements StorageService {
   async listFiles(prefix: string, maxResults?: number): Promise<string[]> {
     const matches = Array.from(this.files.keys()).filter((k) => k.startsWith(prefix));
     return maxResults !== undefined ? matches.slice(0, maxResults) : matches;
+  }
+
+  async bucketExists(): Promise<boolean> {
+    return true;
   }
 }
 

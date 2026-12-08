@@ -8,6 +8,7 @@ import {
   FirestoreRepository,
   FirestoreStorageService,
   makeServerUid,
+  StorageServiceError,
   type AuthAdminService,
   type ClaimsRepository,
   type DecodedAuthUser,
@@ -59,8 +60,10 @@ export const CREDENTIALS_ERROR_MESSAGE =
   'Google Cloud Application Default Credentials are missing or unauthorized for this project. If you are in the AI Studio preview, test on the deployed Cloud Run URL. On Cloud Run, check the service account has the roles Cloud Datastore User, Storage Object Admin and Firebase Authentication Admin.';
 
 function isGoogleCredentialProblem(err: unknown): boolean {
-  const code = (err as { code?: number | string })?.code;
-  const message = String((err as Error)?.message || '');
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: number | string; status?: number }).code ??
+    (err as { status?: number }).status;
+  const message = String((err as { message?: unknown })?.message || '');
   return (
     code === 16 ||
     message.includes('UNAUTHENTICATED') ||
@@ -72,7 +75,7 @@ function isGoogleCredentialProblem(err: unknown): boolean {
 
 function isCredentialFailure(err: unknown): boolean {
   const code = (err as { code?: number | string })?.code;
-  const message = String((err as Error)?.message || '');
+  const message = String((err as { message?: unknown })?.message || '');
   const lowerMsg = message.toLowerCase();
   return (
     isGoogleCredentialProblem(err) ||
@@ -81,6 +84,18 @@ function isCredentialFailure(err: unknown): boolean {
     message.includes('Missing or insufficient permissions') ||
     lowerMsg.includes('permission denied')
   );
+}
+
+function normalizeEnvBucketName(): string {
+  return (
+    process.env.FIREBASE_STORAGE_BUCKET?.trim()
+      .replace(/^gs:\/\//i, '')
+      .replace(/\/+$/, '') || '(unset)'
+  );
+}
+
+function formatBucketNotFoundMessage(bucketName: string, projectId: string): string {
+  return `Receipt storage bucket "${bucketName}" was not found on project "${projectId}". In Firebase Console open Storage, click Get started if shown, then set FIREBASE_STORAGE_BUCKET to the exact bucket name shown there (new projects use <project-id>.firebasestorage.app) and republish.`;
 }
 
 export interface ApiDependencies {
@@ -1007,8 +1022,77 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
       const bootstrapEmail = deps.getBootstrapAdminEmail
         ? deps.getBootstrapAdminEmail()
         : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+      const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || '(unset)';
+      const envBucketName = normalizeEnvBucketName();
 
-      const [serviceAccountEmail, firestoreReachable, storageReachable] = await Promise.all([
+      const checkStorage = async (): Promise<{ reachable: boolean; error?: string }> => {
+        try {
+          if (typeof deps.storage.bucketExists === 'function') {
+            const exists = await deps.storage.bucketExists();
+            if (!exists) {
+              return {
+                reachable: false,
+                error: formatBucketNotFoundMessage(envBucketName, projectId),
+              };
+            }
+          }
+          await deps.storage.listFiles('', 1);
+          return { reachable: true };
+        } catch (err: unknown) {
+          const bucketName =
+            err instanceof StorageServiceError && err.bucket ? err.bucket : envBucketName;
+          const message = String((err as { message?: unknown })?.message || '');
+          const lowerMsg = message.toLowerCase();
+          const rawCode = (err as { code?: number | string })?.code;
+          const numericStatus =
+            err instanceof StorageServiceError
+              ? err.status
+              : typeof (err as { status?: unknown })?.status === 'number'
+                ? (err as { status: number }).status
+                : typeof rawCode === 'number'
+                  ? rawCode
+                  : undefined;
+
+          if (isGoogleCredentialProblem(err)) {
+            return { reachable: false, error: CREDENTIALS_ERROR_MESSAGE };
+          }
+          if (
+            numericStatus === 404 ||
+            lowerMsg.includes('the specified bucket does not exist') ||
+            lowerMsg.includes('bucket does not exist')
+          ) {
+            return {
+              reachable: false,
+              error: formatBucketNotFoundMessage(bucketName, projectId),
+            };
+          }
+          if (
+            numericStatus === 403 ||
+            rawCode === 7 ||
+            message.includes('PERMISSION_DENIED') ||
+            lowerMsg.includes('permission denied') ||
+            lowerMsg.includes('does not have storage.objects') ||
+            lowerMsg.includes('does not have')
+          ) {
+            const saEmail = deps.getRuntimeServiceAccount
+              ? await deps.getRuntimeServiceAccount().catch(() => null)
+              : null;
+            const saLabel = saEmail
+              ? `service account "${saEmail}"`
+              : 'the runtime service account';
+            return {
+              reachable: false,
+              error: `Cloud Storage permission denied on bucket "${bucketName}" (project "${projectId}") for ${saLabel}. Verify that ${saLabel} has roles/storage.objectAdmin on "${projectId}".`,
+            };
+          }
+          return {
+            reachable: false,
+            error: `Receipt storage error on bucket "${bucketName}": ${message || 'Unknown error'}`,
+          };
+        }
+      };
+
+      const [serviceAccountEmail, firestoreReachable, storageCheck] = await Promise.all([
         deps.getRuntimeServiceAccount
           ? deps.getRuntimeServiceAccount().catch(() => null)
           : Promise.resolve(null),
@@ -1016,17 +1100,15 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
           .getSettings()
           .then(() => true)
           .catch(() => false),
-        deps.storage
-          .listFiles('', 1)
-          .then(() => true)
-          .catch(() => false),
+        checkStorage(),
       ]);
 
       res.json({
         serviceAccountEmail,
         firebaseConfigured: !deps.getConfigError(),
         firestoreReachable,
-        storageReachable,
+        storageReachable: storageCheck.reachable,
+        ...(storageCheck.error ? { storageError: storageCheck.error } : {}),
         bootstrapEmailConfigured: Boolean(bootstrapEmail),
       });
     }),
@@ -1117,38 +1199,76 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
       res.status(err.status).json({ error: err.message });
       return;
     }
-    const code = (err as { code?: number | string })?.code;
-    const message = String((err as Error)?.message || '');
+    const rawCode = (err as { code?: number | string })?.code;
+    const numericStatus =
+      err instanceof StorageServiceError
+        ? err.status
+        : typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : typeof rawCode === 'number'
+            ? rawCode
+            : typeof rawCode === 'string' && /^\d{3}$/.test(rawCode.trim())
+              ? Number(rawCode.trim())
+              : undefined;
+    const message = String((err as { message?: unknown })?.message || '');
     const lowerMsg = message.toLowerCase();
     const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || '(unset)';
-    const bucketName = process.env.FIREBASE_STORAGE_BUCKET?.trim() || '(unset)';
+    const bucketName =
+      err instanceof StorageServiceError && err.bucket
+        ? err.bucket
+        : normalizeEnvBucketName();
 
     const isIdentityToolkit =
-      String(code || '').startsWith('auth/') ||
+      String(rawCode || '').startsWith('auth/') ||
       lowerMsg.includes('identitytoolkit') ||
       lowerMsg.includes('identity toolkit');
+    const isBucketMissingMsg =
+      lowerMsg.includes('the specified bucket does not exist') ||
+      lowerMsg.includes('bucket does not exist');
     const isStorage =
+      err instanceof StorageServiceError ||
+      isBucketMissingMsg ||
       lowerMsg.includes('storage.googleapis.com') ||
       lowerMsg.includes('storage.objects.') ||
       (bucketName !== '(unset)' && message.includes(bucketName));
 
     const isServiceDisabled =
-      message.includes('API has not been used') ||
-      message.includes('it is disabled') ||
-      message.includes('SERVICE_DISABLED');
+      !isStorage &&
+      (message.includes('API has not been used') ||
+        message.includes('it is disabled') ||
+        message.includes('SERVICE_DISABLED'));
+    const isStoragePermission =
+      isStorage &&
+      (numericStatus === 403 ||
+        rawCode === 7 ||
+        message.includes('PERMISSION_DENIED') ||
+        message.includes('Missing or insufficient permissions') ||
+        lowerMsg.includes('permission denied') ||
+        lowerMsg.includes('does not have storage.objects') ||
+        lowerMsg.includes('does not have'));
+    const isStorageBucketMissing =
+      isStorage && (numericStatus === 404 || isBucketMissingMsg);
     const isPermissionDenied =
-      code === 7 ||
-      code === 403 ||
-      message.includes('PERMISSION_DENIED') ||
-      message.includes('Missing or insufficient permissions') ||
-      lowerMsg.includes('permission denied') ||
-      (isStorage && lowerMsg.includes('does not have'));
+      !isStorage &&
+      (rawCode === 7 ||
+        rawCode === 403 ||
+        message.includes('PERMISSION_DENIED') ||
+        message.includes('Missing or insufficient permissions') ||
+        lowerMsg.includes('permission denied'));
     const isNotFound =
-      code === 5 ||
-      message.includes('NOT_FOUND') ||
-      message.includes('The database (default) does not exist');
+      !isStorage &&
+      (rawCode === 5 ||
+        message.includes('NOT_FOUND') ||
+        message.includes('The database (default) does not exist'));
 
     if (isGoogleCredentialProblem(err)) {
+      if (isStorage) {
+        console.error('[api] cloud storage error:', {
+          bucket: bucketName,
+          status: numericStatus ?? rawCode ?? null,
+          message,
+        });
+      }
       healthState.databaseReachable = false;
       healthState.lastCredentialError = {
         message: CREDENTIALS_ERROR_MESSAGE,
@@ -1157,6 +1277,46 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
       console.error('[api] google cloud auth error:', message);
       res.status(503).json({
         error: CREDENTIALS_ERROR_MESSAGE,
+      });
+      return;
+    }
+
+    if (isStorage) {
+      console.error('[api] cloud storage error:', {
+        bucket: bucketName,
+        status: numericStatus ?? rawCode ?? null,
+        message,
+      });
+
+      if (isStorageBucketMissing) {
+        res.status(503).json({
+          error: formatBucketNotFoundMessage(bucketName, projectId),
+        });
+        return;
+      }
+
+      if (isStoragePermission) {
+        healthState.databaseReachable = false;
+        healthState.lastCredentialError = {
+          message: CREDENTIALS_ERROR_MESSAGE,
+          time: new Date().toISOString(),
+        };
+        Promise.resolve(
+          activeDeps.getRuntimeServiceAccount ? activeDeps.getRuntimeServiceAccount() : null,
+        )
+          .catch(() => null)
+          .then((saEmail) => {
+            if (res.headersSent) return;
+            const saLabel = saEmail ? `service account "${saEmail}"` : 'the runtime service account';
+            res.status(503).json({
+              error: `Cloud Storage permission denied on bucket "${bucketName}" (project "${projectId}") for ${saLabel}. Verify that ${saLabel} has roles/storage.objectAdmin on "${projectId}".`,
+            });
+          });
+        return;
+      }
+
+      res.status(503).json({
+        error: `Receipt storage error on bucket "${bucketName}": ${message}`,
       });
       return;
     }
@@ -1179,14 +1339,6 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
             console.error('[api] firebase auth admin error:', message);
             res.status(503).json({
               error: `Firebase Auth Admin (Identity Toolkit API) failed for ${saLabel} on project "${projectId}". Verify Identity Toolkit API is enabled and ${saLabel} has roles/firebaseauth.admin.`,
-            });
-            return;
-          }
-
-          if (isStorage) {
-            console.error('[api] cloud storage permission error:', message);
-            res.status(503).json({
-              error: `Cloud Storage permission denied on bucket "${bucketName}" (project "${projectId}") for ${saLabel}. Verify that ${saLabel} has roles/storage.objectAdmin on "${projectId}".`,
             });
             return;
           }
