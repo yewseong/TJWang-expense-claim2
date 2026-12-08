@@ -180,9 +180,9 @@ export function GroupCFOView({
   return (
     <div className="cfo-mode space-y-6 text-slate-950 pb-16">
       {/* Clear High-Contrast Header Banner */}
-      <div className="rounded-lg border-2 border-slate-900 bg-white p-6">
+      <div className="rounded-lg border-2 border-slate-900 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-950">
               Waiting for your approval
             </h1>
@@ -190,16 +190,16 @@ export function GroupCFOView({
               All claims below have been checked by HOD{', '}Company Head (where required), and CFO Office.
             </p>
           </div>
-          <div className="flex items-center gap-6 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
+          <div className="flex flex-wrap items-center gap-6 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
             <div>
               <div className="text-sm font-medium text-slate-600">Claims Waiting</div>
-              <div className="font-mono text-3xl font-bold text-slate-950 tabular-nums">
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-slate-950 tabular-nums">
                 {queueClaims.length}
               </div>
             </div>
             <div className="border-l border-slate-300 pl-6">
               <div className="text-sm font-medium text-slate-600">Total Amount</div>
-              <div className="font-mono text-3xl font-bold text-teal-900 tabular-nums">
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-teal-900 tabular-nums">
                 {formatRM(totalQueueAmount)}
               </div>
             </div>
@@ -209,7 +209,7 @@ export function GroupCFOView({
         {/* Batch Approval Controls */}
         {queueClaims.length > 0 && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5">
-            <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+            <label className="inline-flex min-h-[44px] items-center gap-3 cursor-pointer select-none">
               <input
                 type="checkbox"
                 disabled={batchEligibleClaims.length === 0}
@@ -218,9 +218,9 @@ export function GroupCFOView({
                   selectedClaims.length === batchEligibleClaims.length
                 }
                 onChange={toggleSelectAll}
-                className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900 disabled:opacity-40"
+                className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900 disabled:opacity-40 shrink-0"
               />
-              <span className="text-lg font-semibold text-slate-950">
+              <span className="text-base sm:text-lg font-semibold text-slate-950">
                 Select all eligible ({batchEligibleClaims.length})
               </span>
             </label>
@@ -229,10 +229,12 @@ export function GroupCFOView({
               type="button"
               disabled={busy || selectedClaims.length === 0}
               onClick={() => setModalState({ type: 'batch_approve' })}
-              className="inline-flex items-center gap-2.5 rounded-lg bg-teal-900 px-6 py-3.5 text-lg font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-lg bg-teal-900 px-5 sm:px-6 py-3.5 text-base sm:text-lg font-bold text-white hover:bg-teal-950 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              <CheckCircle2 className="h-6 w-6" />
-              Approve selected ({selectedClaims.length}) — {formatRM(selectedTotal)}
+              <CheckCircle2 className="h-6 w-6 shrink-0" />
+              <span>
+                Approve selected ({selectedClaims.length}) — {formatRM(selectedTotal)}
+              </span>
             </button>
           </div>
         )}
@@ -288,32 +290,36 @@ export function GroupCFOView({
                 }`}
               >
                 {/* Row Summary */}
-                <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex items-start gap-4 min-w-0">
-                    <div className="flex flex-col items-start gap-1 shrink-0">
+                <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-2 sm:gap-4 min-w-0">
+                    <label
+                      className={`min-h-[44px] min-w-[44px] -ml-2 -mt-1.5 flex items-center justify-center shrink-0 ${
+                        hasOverLimit ? 'cursor-not-allowed' : 'cursor-pointer'
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         disabled={hasOverLimit}
                         checked={isChecked}
                         onChange={() => toggleSelect(claim.id)}
                         aria-label={`Select claim ${claim.claimNo}`}
-                        className="mt-1.5 h-6 w-6 rounded border-2 border-slate-700 text-teal-900 shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="h-6 w-6 rounded border-2 border-slate-700 text-teal-900 shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       />
-                    </div>
-                    <div className="min-w-0">
+                    </label>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <span className="text-xl font-bold text-slate-950">
+                        <span className="text-lg sm:text-xl font-bold text-slate-950">
                           {emp?.fullName}
                         </span>
-                        <span className="text-base font-medium text-slate-700">
+                        <span className="text-sm sm:text-base font-medium text-slate-700">
                           {comp?.name} · {dept?.name}
                         </span>
                         {isPartiallyApproved && <PartiallyApprovedBadge large />}
                       </div>
-                      <div className="mt-1 text-lg text-slate-900">
+                      <div className="mt-1 text-base sm:text-lg text-slate-900 break-words">
                         {claim.title}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-slate-600">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:text-base text-slate-600">
                         <span className="font-mono font-semibold">{claim.claimNo}</span>
                         <span>{claim.lines.length} receipt line{claim.lines.length > 1 ? 's' : ''}</span>
                         <span>Submitted {formatDateDMY(claim.submittedAt || claim.createdAt)}</span>
@@ -322,15 +328,17 @@ export function GroupCFOView({
                       {hasOverLimit && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <OverLimitQueueBadge count={overLimitLines.length} large />
-                          <span className="text-base font-semibold text-amber-900">
+                          <span className="text-sm sm:text-base font-semibold text-amber-900">
                             Review individually — over limit
                           </span>
                         </div>
                       )}
                       {allFlags.length > 0 && (
-                        <div className="mt-2 inline-flex items-center gap-2 rounded border border-amber-500 bg-amber-100 px-3 py-1 text-base font-semibold text-amber-950">
-                          <AlertTriangle className="h-5 w-5 shrink-0" />
-                          {allFlags.length} item{allFlags.length > 1 ? 's' : ''} flagged — click View Receipts to inspect
+                        <div className="mt-2 w-full sm:w-auto inline-flex items-start sm:items-center gap-2 rounded border border-amber-500 bg-amber-100 px-3 py-1.5 text-sm sm:text-base font-semibold text-amber-950">
+                          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 sm:mt-0" />
+                          <span>
+                            {allFlags.length} item{allFlags.length > 1 ? 's' : ''} flagged — tap View Receipts to inspect
+                          </span>
                         </div>
                       )}
                     </div>
@@ -497,7 +505,7 @@ export function GroupCFOView({
                         Open full claim &amp; audit trail
                       </button>
 
-                      <div className="flex flex-col items-end gap-2">
+                      <div className="flex flex-col items-start sm:items-end gap-2 w-full sm:w-auto">
                         <div className="flex flex-wrap items-center gap-3">
                           <button
                             type="button"

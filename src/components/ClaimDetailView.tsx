@@ -160,16 +160,16 @@ export function ClaimDetailView({
     <div className="space-y-6 pb-12">
       {/* Top Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
-            className="mt-0.5 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            className="mt-0.5 shrink-0 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
             aria-label="Back to list"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">
                 {claim.claimNo}
@@ -185,15 +185,15 @@ export function ClaimDetailView({
                 </span>
               )}
             </div>
-            <div className="mt-1 text-sm font-medium text-slate-800">{claim.title}</div>
-            <div className="mt-0.5 text-xs text-slate-500">
+            <div className="mt-1 text-sm font-medium text-slate-800 break-words">{claim.title}</div>
+            <div className="mt-0.5 text-xs text-slate-500 break-words">
               {employee?.fullName} ({employee?.icOrStaffNo}) · {company?.name} · {dept?.name} · Submitted{' '}
               {formatDateDMY(claim.submittedAt || claim.createdAt)}
             </div>
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="w-full sm:w-auto sm:text-right">
           <div className="text-xs text-slate-500">Claimed &amp; Approved Totals</div>
           <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
             {formatRM(savedApprovedTotal)}
@@ -258,7 +258,7 @@ export function ClaimDetailView({
         </div>
 
         {canAct && (
-          <div className="flex flex-col items-end gap-1.5">
+          <div className="w-full sm:w-auto flex flex-col items-start sm:items-end gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -354,11 +354,11 @@ export function ClaimDetailView({
       )}
 
       {/* Tabs: Expense Lines vs Audit Trail */}
-      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 w-fit">
+      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab('lines')}
-          className={`rounded-md px-4 py-1.5 text-sm font-medium ${
+          className={`shrink-0 whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium ${
             activeTab === 'lines' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
           }`}
         >
@@ -367,7 +367,7 @@ export function ClaimDetailView({
         <button
           type="button"
           onClick={() => setActiveTab('audit')}
-          className={`rounded-md px-4 py-1.5 text-sm font-medium ${
+          className={`shrink-0 whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium ${
             activeTab === 'audit' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
           }`}
         >
@@ -457,7 +457,7 @@ export function ClaimDetailView({
                       {line.eInvoiceUuid && (
                         <div className="sm:col-span-2">
                           <dt className="text-xs text-slate-500">LHDN e-Invoice UUID</dt>
-                          <dd className="font-mono text-xs text-slate-700">{line.eInvoiceUuid}</dd>
+                          <dd className="font-mono text-xs text-slate-700 break-all">{line.eInvoiceUuid}</dd>
                         </div>
                       )}
                     </dl>

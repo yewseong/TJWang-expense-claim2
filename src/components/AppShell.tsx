@@ -24,6 +24,7 @@ import {
   hasRole,
 } from '../domain/permissions';
 import type { Claim } from '../types';
+import { BrandLogo } from './BrandLogo';
 
 export type NavSection =
   | 'dashboard'
@@ -158,12 +159,7 @@ export function AppShell({
       {/* Desktop Sidebar */}
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
         <div className="flex flex-col justify-center gap-1 border-b border-slate-200 px-5 py-3.5">
-          <img
-            src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
-            alt="TJ Wang"
-            referrerPolicy="no-referrer"
-            className="h-9 w-auto self-start object-contain"
-          />
+          <BrandLogo height={32} className="self-start" />
           <div className="flex items-center gap-1.5 text-xs">
             <span className="font-bold text-slate-900">TJ Wang</span>
             <span className="text-slate-400">·</span>
@@ -234,12 +230,7 @@ export function AppShell({
           >
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
               <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
-                  alt="TJ Wang"
-                  referrerPolicy="no-referrer"
-                  className="h-7 w-auto object-contain shrink-0"
-                />
+                <BrandLogo height={28} />
                 <span className="text-sm font-bold text-slate-900 truncate">
                   TJ Wang
                 </span>
@@ -306,24 +297,26 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         {/* Top Bar displaying user's company name */}
-        <header className="no-print sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="no-print sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-slate-200 bg-white px-3 sm:px-6">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-md p-2 text-slate-600 hover:bg-slate-100"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 shrink-0"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
+            <BrandLogo height={28} className="lg:hidden" />
             <div className="min-w-0">
               <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                {company?.name || 'TJ Wang'}
+                <span className="sm:hidden truncate">{company?.pvPrefix || 'TJ Wang'}</span>
+                <span className="hidden sm:inline truncate">{company?.name || 'TJ Wang'}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {onManualRefresh && (
               <div className="flex items-center gap-1.5">
                 <span className="hidden md:inline text-[11px] font-mono text-slate-500 tabular-nums">
@@ -335,7 +328,7 @@ export function AppShell({
                   disabled={syncing}
                   title={`Last updated ${formatSyncTime(lastSyncedAt)} — click to refresh`}
                   aria-label="Refresh data"
-                  className="rounded-md border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex h-10 w-10 sm:h-auto sm:w-auto sm:p-2 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-teal-800' : ''}`} />
                 </button>
@@ -347,7 +340,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
-                className="relative rounded-md border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50"
+                className="relative inline-flex h-10 w-10 sm:h-auto sm:w-auto sm:p-2 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 aria-label="Notifications"
               >
                 <Bell className="h-4 w-4" />
@@ -364,7 +357,7 @@ export function AppShell({
                     className="fixed inset-0 z-30"
                     onClick={() => setNotifOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 z-40 w-80 sm:w-96 rounded-lg border border-slate-200 bg-white shadow-xl">
+                  <div className="absolute right-0 mt-2 z-40 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 rounded-lg border border-slate-200 bg-white shadow-xl">
                     <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                       <span className="text-sm font-semibold text-slate-900">
                         Notifications ({unreadCount} unread)
@@ -424,10 +417,13 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('new_claim')}
-              className="inline-flex items-center gap-1.5 rounded-md bg-teal-900 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-950 whitespace-nowrap shrink-0"
+              aria-label="New Claim"
+              className={`${
+                activeSection === 'my_claims' ? 'hidden sm:inline-flex' : 'inline-flex'
+              } h-11 w-11 sm:h-auto sm:w-auto items-center justify-center gap-1.5 rounded-md bg-teal-900 sm:px-4 sm:py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-950 whitespace-nowrap shrink-0`}
             >
-              <FilePlus2 className="h-4 w-4" />
-              <span>New Claim</span>
+              <FilePlus2 className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">New Claim</span>
             </button>
           </div>
         </header>

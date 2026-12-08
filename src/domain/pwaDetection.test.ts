@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INSTALL_BANNER_DISMISS_MS,
+  buildViewportMetaContent,
+  DEFAULT_VIEWPORT_CONTENT,
   isDesktopSiteModeActive,
-  isInstallDismissalActive,
   isIOSDevice,
   isTouchPhoneDevice,
 } from './pwaDetection';
@@ -76,10 +76,32 @@ describe('pwaDetection', () => {
     expect(isIOSDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0)).toBe(false);
   });
 
-  it('evaluates 30-day dismissal window cleanly', () => {
-    const now = 1_700_000_000_000;
-    expect(isInstallDismissalActive(now + INSTALL_BANNER_DISMISS_MS, now)).toBe(true);
-    expect(isInstallDismissalActive(now - 1, now)).toBe(false);
-    expect(isInstallDismissalActive(null, now)).toBe(false);
+  it('builds silent screen-width viewport meta only when touch phone uses Desktop site mode', () => {
+    expect(
+      buildViewportMetaContent({
+        userAgent: 'Mozilla/5.0',
+        pointerCoarse: true,
+        screenWidth: 390,
+        innerWidth: 980,
+      }),
+    ).toBe('width=390, initial-scale=1, viewport-fit=cover');
+
+    expect(
+      buildViewportMetaContent({
+        userAgent: 'Mozilla/5.0',
+        pointerCoarse: true,
+        screenWidth: 390,
+        innerWidth: 390,
+      }),
+    ).toBe(DEFAULT_VIEWPORT_CONTENT);
+
+    expect(
+      buildViewportMetaContent({
+        userAgent: 'Mozilla/5.0',
+        pointerCoarse: false,
+        screenWidth: 1440,
+        innerWidth: 2200,
+      }),
+    ).toBe(DEFAULT_VIEWPORT_CONTENT);
   });
 });

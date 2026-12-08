@@ -424,13 +424,13 @@ export function ReportsView({
       </div>
 
       {/* Report Selector Tabs */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 w-fit">
+      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
         {availableReports.map((r) => (
           <button
             key={r.id}
             type="button"
             onClick={() => setReport(r.id)}
-            className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
+            className={`shrink-0 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
               report === r.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -570,6 +570,9 @@ export function ReportsView({
       {/* REPORT 1: MY CLAIMS */}
       {report === 'MY_CLAIMS' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            Swipe to see more →
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
@@ -637,6 +640,9 @@ export function ReportsView({
       {/* REPORT 2: PENDING APPROVALS WITH DAYS WAITING */}
       {report === 'PENDING_APPROVALS' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            Swipe to see more →
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
@@ -717,68 +723,128 @@ export function ReportsView({
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
               Claims by Company &amp; Department
             </div>
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs text-slate-500">
-                <tr>
-                  <th className="px-5 py-2.5">Department</th>
-                  <th className="px-4 py-2.5 text-right">Claims</th>
-                  <th className="px-5 py-2.5 text-right">Total (RM)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {breakdownByDept.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
-                      No claims data matches your filters yet.
-                    </td>
-                  </tr>
-                ) : (
-                  breakdownByDept.map((row) => (
-                    <tr key={row.label}>
-                      <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+            {/* Mobile summary cards (<768px) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {breakdownByDept.length === 0 ? (
+                <div className="px-5 py-8 text-center text-sm text-slate-500">
+                  No claims data matches your filters yet.
+                </div>
+              ) : (
+                breakdownByDept.map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0 flex-1 font-medium text-slate-900 break-words">
+                      {row.label}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-semibold text-slate-900 tabular-nums">
                         {formatRM(row.total)}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500 tabular-nums">
+                        {row.count} claim{row.count === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            {/* Desktop summary table (>=768px) */}
+            <div className="hidden md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2.5">Department</th>
+                    <th className="px-4 py-2.5 text-right">Claims</th>
+                    <th className="px-5 py-2.5 text-right">Total (RM)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {breakdownByDept.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                        No claims data matches your filters yet.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    breakdownByDept.map((row) => (
+                      <tr key={row.label}>
+                        <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
+                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
+                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                          {formatRM(row.total)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
               Spend by Expense Category
             </div>
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs text-slate-500">
-                <tr>
-                  <th className="px-5 py-2.5">Category</th>
-                  <th className="px-4 py-2.5 text-right">Lines</th>
-                  <th className="px-5 py-2.5 text-right">Total (RM)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {breakdownByCategory.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
-                      No expense category spend matches your filters yet.
-                    </td>
-                  </tr>
-                ) : (
-                  breakdownByCategory.map((row) => (
-                    <tr key={row.label}>
-                      <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+            {/* Mobile summary cards (<768px) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {breakdownByCategory.length === 0 ? (
+                <div className="px-5 py-8 text-center text-sm text-slate-500">
+                  No expense category spend matches your filters yet.
+                </div>
+              ) : (
+                breakdownByCategory.map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0 flex-1 font-medium text-slate-900 break-words">
+                      {row.label}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-semibold text-slate-900 tabular-nums">
                         {formatRM(row.total)}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500 tabular-nums">
+                        {row.count} line{row.count === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            {/* Desktop summary table (>=768px) */}
+            <div className="hidden md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2.5">Category</th>
+                    <th className="px-4 py-2.5 text-right">Lines</th>
+                    <th className="px-5 py-2.5 text-right">Total (RM)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {breakdownByCategory.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-5 py-8 text-center text-slate-500">
+                        No expense category spend matches your filters yet.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    breakdownByCategory.map((row) => (
+                      <tr key={row.label}>
+                        <td className="px-5 py-2.5 font-medium text-slate-900">{row.label}</td>
+                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.count}</td>
+                        <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                          {formatRM(row.total)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -786,6 +852,9 @@ export function ReportsView({
       {/* REPORT 4: SPEND BY GL ACCOUNT */}
       {report === 'SPEND_BY_GL' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            Swipe to see more →
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
@@ -835,6 +904,9 @@ export function ReportsView({
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
               Payment Voucher Register ({filteredPVs.length})
+            </div>
+            <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+              Swipe to see more →
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -887,6 +959,9 @@ export function ReportsView({
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">
               Approved but Unpaid Claims ({approvedUnpaidClaims.length})
+            </div>
+            <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+              Swipe to see more →
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -951,17 +1026,20 @@ export function ReportsView({
       {/* REPORT 6: JOURNAL CSV EXPORT PREVIEW */}
       {report === 'JOURNAL_EXPORT' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 flex items-center justify-between">
+          <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900">
               Accounting Journal Lines ({journalRows.length} rows from Issued PVs)
             </span>
             <button
               type="button"
               onClick={handleExportCurrentCsv}
-              className="text-xs font-semibold text-teal-800 hover:underline"
+              className="text-xs font-semibold text-teal-800 hover:underline shrink-0"
             >
               Download Journal CSV
             </button>
+          </div>
+          <div className="md:hidden border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] font-medium text-slate-500">
+            Swipe to see more →
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

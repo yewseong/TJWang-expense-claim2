@@ -23,7 +23,7 @@ import {
   signOutClient,
   signUpWithEmail,
 } from '../services/firebaseClient';
-import { InstallAppBanner } from './PwaBanners';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthScreenProps {
   authState: {
@@ -396,16 +396,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-4 sm:px-8 py-4">
-        <div className="mx-auto max-w-5xl flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img
-              src="https://tjwang.com.my/assets/TJW-Logo-50thAnniversary.png"
-              alt="TJ Wang"
-              referrerPolicy="no-referrer"
-              className="h-10 sm:h-11 w-auto object-contain shrink-0"
-            />
-            <div>
-              <div className="text-base font-bold text-slate-900 tracking-tight">
+        <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogo height={48} />
+            <div className="min-w-0">
+              <div className="text-base font-bold text-slate-900 tracking-tight truncate">
                 TJ Wang
               </div>
               <div className="text-xs text-slate-500">
@@ -415,7 +410,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
           </div>
 
           {!authState.signedIn && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -449,8 +444,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8 py-8 space-y-6">
-        <InstallAppBanner />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8 py-6 sm:py-8 space-y-6">
 
         {(databaseError || orgLoadError) && (
           <div className="mx-auto max-w-2xl rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
@@ -539,7 +533,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               </button>
             </form>
 
-            <div className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600 flex items-center justify-between">
+            <div className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600 flex flex-wrap items-center justify-between gap-2">
               <span>New staff member?</span>
               <button
                 type="button"
@@ -817,7 +811,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 {!needsProfileCompletion ? (
                   <button
                     type="button"

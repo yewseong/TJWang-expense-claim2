@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { initPwaListeners } from './services/pwa';
+import { installAdaptiveViewportSync } from './services/pwa';
 
-initPwaListeners();
+installAdaptiveViewportSync();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

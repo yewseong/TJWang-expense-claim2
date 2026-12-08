@@ -16,13 +16,7 @@ import type {
   User,
 } from '../types';
 import type { LineAmountDecisionInput } from '../domain/approvedAmounts';
-import {
-  INSTALL_BANNER_DISMISS_MS,
-  isInstallDismissalActive,
-} from '../domain/pwaDetection';
 import { getCurrentIdToken } from './firebaseClient';
-
-const INSTALL_DISMISS_KEY = 'wang_group_claims_install_dismissed_until';
 
 export class ApiRequestError extends Error {
   status: number;
@@ -484,25 +478,4 @@ export async function markAllNotificationsRead(): Promise<void> {
   await apiFetch('/api/notifications/read-all', {
     method: 'POST',
   });
-}
-
-// PWA install banner dismissal preference (pure UI preference, 30 days)
-export function isInstallBannerDismissed(): boolean {
-  try {
-    const raw = window.localStorage.getItem(INSTALL_DISMISS_KEY);
-    if (!raw) return false;
-    const until = Number(raw);
-    return isInstallDismissalActive(until, Date.now());
-  } catch {
-    return false;
-  }
-}
-
-export function dismissInstallBanner(durationMs: number = INSTALL_BANNER_DISMISS_MS): void {
-  try {
-    const until = Date.now() + durationMs;
-    window.localStorage.setItem(INSTALL_DISMISS_KEY, String(until));
-  } catch {
-    // ignore storage errors
-  }
 }

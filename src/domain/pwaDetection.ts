@@ -1,5 +1,3 @@
-export const INSTALL_BANNER_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
-
 export interface DeviceViewportSnapshot {
   userAgent: string;
   userAgentDataMobile?: boolean;
@@ -9,6 +7,9 @@ export interface DeviceViewportSnapshot {
   maxTouchPoints?: number;
   platform?: string;
 }
+
+export const DEFAULT_VIEWPORT_CONTENT =
+  'width=device-width, initial-scale=1, viewport-fit=cover';
 
 export function isTouchPhoneDevice(snapshot: DeviceViewportSnapshot): boolean {
   if (snapshot.userAgentDataMobile === true) {
@@ -40,9 +41,14 @@ export function isIOSDevice(
   return platform === 'MacIntel' && maxTouchPoints > 1;
 }
 
-export function isInstallDismissalActive(
-  dismissedUntilMs: number | null,
-  nowMs: number = Date.now(),
-): boolean {
-  return dismissedUntilMs !== null && Number.isFinite(dismissedUntilMs) && dismissedUntilMs > nowMs;
+/**
+ * Computes the silent viewport meta content string.
+ * When a touch phone loads with "Desktop site" active, lock the viewport width
+ * to screen.width so mobile layout renders naturally without prompts.
+ */
+export function buildViewportMetaContent(snapshot: DeviceViewportSnapshot): string {
+  if (isTouchPhoneDevice(snapshot) && isDesktopSiteModeActive(snapshot) && snapshot.screenWidth > 0) {
+    return `width=${Math.round(snapshot.screenWidth)}, initial-scale=1, viewport-fit=cover`;
+  }
+  return DEFAULT_VIEWPORT_CONTENT;
 }

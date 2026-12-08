@@ -91,25 +91,25 @@ export function PaymentVoucherView({
   return (
     <div className="space-y-4 pb-12">
       {/* Toolbar (hidden on print) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-5 py-3.5">
-        <div className="flex items-center gap-3">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            className="shrink-0 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
             aria-label="Back"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div>
-            <div className="font-mono text-sm font-bold text-slate-900">{pv.pvNo}</div>
-            <div className="text-xs text-slate-500">
+          <div className="min-w-0">
+            <div className="font-mono text-sm font-bold text-slate-900 truncate">{pv.pvNo}</div>
+            <div className="text-xs text-slate-500 break-words">
               A4 Printable Payment Voucher · {company?.name}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {pv.claimIds[0] && (
             <button
               type="button"
@@ -174,33 +174,33 @@ export function PaymentVoucherView({
 
         {/* Payee & Voucher Metadata */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs sm:text-sm mb-6">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <div className="grid grid-cols-3 gap-2">
               <span className="font-semibold text-slate-600">Pay To:</span>
-              <span className="col-span-2 font-bold text-slate-950">
+              <span className="col-span-2 font-bold text-slate-950 break-words">
                 {employee?.fullName || pv.receivedBy.name} ({pv.receivedBy.staffNo})
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <span className="font-semibold text-slate-600">Department:</span>
-              <span className="col-span-2 text-slate-900">{dept?.name || '—'}</span>
+              <span className="col-span-2 text-slate-900 break-words">{dept?.name || '—'}</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <span className="font-semibold text-slate-600">Bank Account:</span>
-              <span className="col-span-2 text-slate-900">
+              <span className="col-span-2 text-slate-900 break-words">
                 {pv.payeeBankSnapshot.bankName} ·{' '}
                 <span className="font-mono">{maskBankAccount(pv.payeeBankSnapshot.accountNo)}</span>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-slate-500 break-words">
                   Holder: {pv.payeeBankSnapshot.accountHolder}
                 </div>
               </span>
             </div>
           </div>
 
-          <div className="space-y-1.5 sm:text-right">
+          <div className="space-y-1.5 sm:text-right min-w-0">
             <div className="grid grid-cols-2 gap-2">
               <span className="font-semibold text-slate-600">PV No.:</span>
-              <span className="font-mono font-bold text-slate-950">{pv.pvNo}</span>
+              <span className="font-mono font-bold text-slate-950 break-all">{pv.pvNo}</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <span className="font-semibold text-slate-600">PV Date:</span>
@@ -210,13 +210,70 @@ export function PaymentVoucherView({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <span className="font-semibold text-slate-600">Claim Ref(s):</span>
-              <span className="font-mono text-slate-900">{pv.claimNos.join(', ')}</span>
+              <span className="font-mono text-slate-900 break-words">{pv.claimNos.join(', ')}</span>
             </div>
           </div>
         </div>
 
-        {/* Line Items Table */}
-        <div className="overflow-x-auto mb-5">
+        {/* Line Items Cards (Phones only, never printed) */}
+        <div className="md:hidden print:hidden space-y-2.5 mb-5">
+          {voucherLines.map((row, idx) => {
+            const effectiveAmount = row.line.approvedAmount ?? row.line.amount;
+            const isAdjusted = effectiveAmount < row.line.amount;
+            const latestDecision =
+              row.line.amountDecisions?.[row.line.amountDecisions.length - 1];
+            return (
+              <div
+                key={`card-${row.line.id}`}
+                className="rounded border border-slate-300 bg-white p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-slate-700">
+                    #{idx + 1} · {formatDateDMY(row.line.receiptDate)}
+                  </span>
+                  <span className="font-mono text-sm font-bold text-slate-950 tabular-nums">
+                    RM {formatRM(effectiveAmount, false)}
+                  </span>
+                </div>
+                <div className="font-semibold text-slate-900 break-words">{row.line.merchant}</div>
+                <div className="text-slate-700 break-words">{row.line.description}</div>
+                {row.line.receiptNo && (
+                  <div className="font-mono text-[11px] text-slate-500 break-all">
+                    Ref: {row.line.receiptNo} ({row.claimNo})
+                  </div>
+                )}
+                {isAdjusted && (
+                  <div className="text-[11px] font-medium text-amber-800 break-words">
+                    Claimed {formatRM(row.line.amount)}; approved {formatRM(effectiveAmount)}{' '}
+                    ({latestDecision ? decisionOptionLabel(latestDecision.option) : 'adjusted'})
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-1.5 text-[11px] text-slate-600">
+                  <span className="font-mono break-words">{getGL(row.line.glAccountId)}</span>
+                  <span className="font-mono tabular-nums">
+                    SST: {formatRM(row.line.sstAmount, false)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="rounded border border-slate-400 bg-slate-50 p-3 text-xs space-y-1">
+            <div className="flex items-center justify-between font-bold text-slate-950">
+              <span className="uppercase tracking-wide">TOTAL (RM)</span>
+              <span className="font-mono text-sm tabular-nums">
+                {formatRM(pv.totalAmount, false)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-600">
+              <span>Total SST (RM)</span>
+              <span className="font-mono tabular-nums">{formatRM(pv.totalSst, false)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Line Items Table (Tablet/Desktop & always on A4 Print) */}
+        <div className="hidden md:block print:block overflow-x-auto mb-5">
           <table className="w-full border-collapse border border-slate-400 text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-900">

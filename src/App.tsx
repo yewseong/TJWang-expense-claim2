@@ -31,7 +31,6 @@ import { PaymentVoucherView } from './components/PaymentVoucherView';
 import { ReportsView } from './components/ReportsView';
 import { AdminView } from './components/AdminView';
 import { ProfileBankView } from './components/ProfileBankView';
-import { DesktopModeBanner } from './components/PwaBanners';
 
 type OverlayView =
   | null
@@ -347,14 +346,11 @@ export default function App() {
 
   if (!snapshot || !currentUser) {
     return (
-      <>
-        <DesktopModeBanner />
-        <AuthScreen
-          authState={gateAuth}
-          databaseError={databaseError}
-          onAuthRefresh={() => loadAccountAndBootstrap(firebaseUser, false)}
-        />
-      </>
+      <AuthScreen
+        authState={gateAuth}
+        databaseError={databaseError}
+        onAuthRefresh={() => loadAccountAndBootstrap(firebaseUser, false)}
+      />
     );
   }
 
@@ -573,52 +569,49 @@ export default function App() {
   };
 
   return (
-    <>
-      <DesktopModeBanner />
-      <AppShell
-        currentUser={currentUser}
-        company={currentCompany}
-        claims={snapshot.claims}
-        activeSection={activeSection}
-        onNavigate={handleNavigate}
-        notifications={userNotifications}
-        onMarkNotificationRead={async (id) => {
-          try {
-            await db.markNotificationRead(id);
-            await refreshData();
-          } catch {
-            // ignore non-critical notification read failure
-          }
-        }}
-        onMarkAllRead={async () => {
-          try {
-            await db.markAllNotificationsRead();
-            await refreshData();
-          } catch {
-            // ignore
-          }
-        }}
-        onOpenNotificationEntity={handleOpenNotificationEntity}
-        onLogout={handleLogout}
-        lastSyncedAt={snapshot.lastSyncedAt}
-        syncing={syncing}
-        onManualRefresh={refreshData}
-        counts={counts}
-      >
-        {syncError && (
-          <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 flex items-center justify-between gap-2">
-            <span>{syncError}</span>
-            <button
-              type="button"
-              onClick={refreshData}
-              className="font-semibold text-teal-900 hover:underline shrink-0"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        {renderMainContent()}
-      </AppShell>
-    </>
+    <AppShell
+      currentUser={currentUser}
+      company={currentCompany}
+      claims={snapshot.claims}
+      activeSection={activeSection}
+      onNavigate={handleNavigate}
+      notifications={userNotifications}
+      onMarkNotificationRead={async (id) => {
+        try {
+          await db.markNotificationRead(id);
+          await refreshData();
+        } catch {
+          // ignore non-critical notification read failure
+        }
+      }}
+      onMarkAllRead={async () => {
+        try {
+          await db.markAllNotificationsRead();
+          await refreshData();
+        } catch {
+          // ignore
+        }
+      }}
+      onOpenNotificationEntity={handleOpenNotificationEntity}
+      onLogout={handleLogout}
+      lastSyncedAt={snapshot.lastSyncedAt}
+      syncing={syncing}
+      onManualRefresh={refreshData}
+      counts={counts}
+    >
+      {syncError && (
+        <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0">{syncError}</span>
+          <button
+            type="button"
+            onClick={refreshData}
+            className="font-semibold text-teal-900 hover:underline shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {renderMainContent()}
+    </AppShell>
   );
 }

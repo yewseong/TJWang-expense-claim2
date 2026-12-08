@@ -1,44 +1,7 @@
-import { useEffect, useState } from 'react';
 import {
-  isDesktopSiteModeActive,
-  isIOSDevice,
-  isTouchPhoneDevice,
+  buildViewportMetaContent,
   type DeviceViewportSnapshot,
 } from '../domain/pwaDetection';
-import * as db from './db';
-
-export interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
-
-type Listener = () => void;
-
-let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
-let installedInSession = false;
-let initialized = false;
-const listeners = new Set<Listener>();
-
-function emitChange() {
-  listeners.forEach((fn) => fn());
-}
-
-export function initPwaListeners() {
-  if (initialized || typeof window === 'undefined') return;
-  initialized = true;
-
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    deferredInstallPrompt = event as BeforeInstallPromptEvent;
-    emitChange();
-  });
-
-  window.addEventListener('appinstalled', () => {
-    installedInSession = true;
-    deferredInstallPrompt = null;
-    emitChange();
-  });
-}
 
 function getDeviceSnapshot(): DeviceViewportSnapshot {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -66,97 +29,22 @@ function getDeviceSnapshot(): DeviceViewportSnapshot {
   };
 }
 
-export function isRunningStandalone(): boolean {
-  if (typeof window === 'undefined') return false;
-  const displayModeStandalone =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(display-mode: standalone)').matches;
-  const iosStandalone =
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return displayModeStandalone || iosStandalone || installedInSession;
+export function applyAdaptiveViewport(): void {
+  if (typeof document === 'undefined') return;
+  const meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  const nextContent = buildViewportMetaContent(getDeviceSnapshot());
+  if (meta.getAttribute('content') !== nextContent) {
+    meta.setAttribute('content', nextContent);
+  }
 }
 
-export function usePwaInstallBanner() {
-  const [, setTick] = useState(0);
-  const [dismissed, setDismissed] = useState(() => db.isInstallBannerDismissed());
+let viewportListenersInstalled = false;
 
-  useEffect(() => {
-    initPwaListeners();
-    const update = () => setTick((t) => t + 1);
-    listeners.add(update);
-
-    const standaloneMql =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(display-mode: standalone)')
-        : null;
-    standaloneMql?.addEventListener?.('change', update);
-    window.addEventListener('resize', update);
-
-    return () => {
-      listeners.delete(update);
-      standaloneMql?.removeEventListener?.('change', update);
-      window.removeEventListener('resize', update);
-    };
-  }, []);
-
-  const snap = getDeviceSnapshot();
-  const isPhone = isTouchPhoneDevice(snap);
-  const isIOS = isIOSDevice(snap.userAgent, snap.platform, snap.maxTouchPoints);
-  const standalone = isRunningStandalone();
-  const canPromptInstall = Boolean(deferredInstallPrompt);
-
-  const shouldShow = !standalone && !dismissed && (isPhone || isIOS);
-
-  const triggerInstall = async () => {
-    if (!deferredInstallPrompt) return false;
-    await deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice.outcome === 'accepted') {
-      installedInSession = true;
-      deferredInstallPrompt = null;
-      emitChange();
-      return true;
-    }
-    return false;
-  };
-
-  const dismiss = () => {
-    db.dismissInstallBanner();
-    setDismissed(true);
-  };
-
-  return {
-    shouldShow,
-    isIOS,
-    canPromptInstall,
-    triggerInstall,
-    dismiss,
-  };
-}
-
-export function useDesktopSiteModeBanner() {
-  const [isDesktopSite, setIsDesktopSite] = useState(() =>
-    isDesktopSiteModeActive(getDeviceSnapshot()),
-  );
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      const next = isDesktopSiteModeActive(getDeviceSnapshot());
-      setIsDesktopSite(next);
-    };
-
-    check();
-    window.addEventListener('resize', check);
-    window.addEventListener('orientationchange', check);
-    return () => {
-      window.removeEventListener('resize', check);
-      window.removeEventListener('orientationchange', check);
-    };
-  }, []);
-
-  return {
-    shouldShow: isDesktopSite && !dismissed,
-    dismiss: () => setDismissed(true),
-  };
+export function installAdaptiveViewportSync(): void {
+  applyAdaptiveViewport();
+  if (viewportListenersInstalled || typeof window === 'undefined') return;
+  viewportListenersInstalled = true;
+  window.addEventListener('resize', applyAdaptiveViewport);
+  window.addEventListener('orientationchange', applyAdaptiveViewport);
 }

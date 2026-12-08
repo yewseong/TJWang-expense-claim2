@@ -452,17 +452,17 @@ export function ClaimEditorView({
     <div className="space-y-6 pb-16">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            className="shrink-0 rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
             aria-label="Back"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">
               {existingClaim
                 ? `${isReturnedEdit ? 'Correct & Resubmit' : 'Edit Draft'} · ${existingClaim.claimNo}`
                 : 'New Staff Expense Claim'}
@@ -473,7 +473,7 @@ export function ClaimEditorView({
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="w-full sm:w-auto sm:text-right">
           <div className="text-xs text-slate-500">Claim Total</div>
           <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
             {formatRM(totalAmount)}
@@ -552,10 +552,10 @@ export function ClaimEditorView({
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {previewRoute.map((step, idx) => (
-            <div key={step.stepIndex} className="flex items-center gap-2">
-              {idx > 0 && <span className="text-slate-400">→</span>}
+            <div key={step.stepIndex} className="flex items-center gap-2 min-w-0 max-w-full">
+              {idx > 0 && <span className="text-slate-400 shrink-0">→</span>}
               <span
-                className={`rounded border px-2.5 py-1 ${
+                className={`min-w-0 break-words rounded border px-2.5 py-1 ${
                   step.state === 'SKIPPED'
                     ? 'border-slate-200 bg-slate-100 text-slate-500 line-through'
                     : 'border-teal-200 bg-teal-50/70 text-teal-950 font-medium'

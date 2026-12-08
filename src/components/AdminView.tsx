@@ -287,7 +287,7 @@ export function AdminView({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 w-fit">
+      <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'signups', label: `Pending Sign-ups (${pendingUsers.length})` },
@@ -304,7 +304,7 @@ export function AdminView({
               setTab(t.id);
               setNotice('');
             }}
-            className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
+            className={`shrink-0 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap ${
               tab === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -343,17 +343,17 @@ export function AdminView({
                 key={u.id}
                 className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0 flex-1">
                   <div className="text-base font-bold text-slate-900">
                     {u.fullName}{' '}
                     <span className="font-mono text-xs font-normal text-slate-500">
                       ({u.icOrStaffNo})
                     </span>
                   </div>
-                  <div className="text-xs text-slate-600">
+                  <div className="text-xs text-slate-600 break-all">
                     {u.email} · {u.mobile} · Registered {formatDateTimeDMY(u.createdAt)}
                   </div>
-                  <div className="text-xs text-slate-700">
+                  <div className="text-xs text-slate-700 break-words">
                     Company: <span className="font-semibold">{getCompanyName(u.companyId)}</span> ·
                     Department: <span className="font-semibold">{getDeptName(u.departmentId)}</span> ·
                     Bank: {u.bankName} ({u.bankAccountNo})
@@ -425,58 +425,105 @@ export function AdminView({
           )}
 
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Staff</th>
-                  <th className="px-4 py-3">Company / Dept</th>
-                  <th className="px-4 py-3">Roles</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeOrInactiveUsers.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-3">
-                      <div className="font-semibold text-slate-900">{u.fullName}</div>
-                      <div className="font-mono text-xs text-slate-500">
+            {/* Mobile Users Cards (<768px) */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {activeOrInactiveUsers.map((u) => (
+                <div key={u.id} className="p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-sm text-slate-900 truncate">
+                        {u.fullName}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500 truncate">
                         {u.email} · {u.icOrStaffNo}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700">
-                      <div>{getCompanyName(u.companyId)}</div>
-                      <div className="text-slate-500">{getDeptName(u.departmentId)}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700">
-                      {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
-                          u.status === 'ACTIVE'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-slate-200 bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {u.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openUserEditor(u)}
-                        className="text-xs font-semibold text-teal-800 hover:underline"
-                      >
-                        Edit
-                      </button>
-                    </td>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 rounded border px-2 py-0.5 text-xs font-medium ${
+                        u.status === 'ACTIVE'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-slate-200 bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {u.status}
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-slate-700">
+                    <div>{getCompanyName(u.companyId)}</div>
+                    <div className="text-slate-500">{getDeptName(u.departmentId)}</div>
+                  </div>
+
+                  <div className="text-xs text-slate-600">
+                    Roles: {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
+                  </div>
+
+                  <div className="pt-1 flex justify-end border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => openUserEditor(u)}
+                      className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-slate-50"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Users Table (>=768px) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">Staff</th>
+                    <th className="px-4 py-3">Company / Dept</th>
+                    <th className="px-4 py-3">Roles</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeOrInactiveUsers.map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50">
+                      <td className="px-5 py-3">
+                        <div className="font-semibold text-slate-900">{u.fullName}</div>
+                        <div className="font-mono text-xs text-slate-500">
+                          {u.email} · {u.icOrStaffNo}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div>{getCompanyName(u.companyId)}</div>
+                        <div className="text-slate-500">{getDeptName(u.departmentId)}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded border px-2 py-0.5 text-xs font-medium ${
+                            u.status === 'ACTIVE'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              : 'border-slate-200 bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {u.status}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openUserEditor(u)}
+                          className="text-xs font-semibold text-teal-800 hover:underline"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -492,9 +539,9 @@ export function AdminView({
               <div className="flex items-start gap-4">
                 <CompanyLogo company={c} size={48} />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-slate-900 truncate">{c.name}</h3>
-                    <span className="font-mono text-xs font-semibold text-teal-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-bold text-slate-900 truncate min-w-0">{c.name}</h3>
+                    <span className="font-mono text-xs font-semibold text-teal-900 shrink-0">
                       Prefix: {c.pvPrefix}
                     </span>
                   </div>
@@ -702,7 +749,7 @@ export function AdminView({
                   key={cat.id}
                   className="py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <input
                       type="checkbox"
                       checked={cat.active}
@@ -713,13 +760,13 @@ export function AdminView({
                           ),
                         )
                       }
-                      className="h-4 w-4 rounded border-slate-300 text-teal-800"
+                      className="h-4 w-4 rounded border-slate-300 text-teal-800 shrink-0"
                     />
-                    <span className={cat.active ? 'font-medium text-slate-900' : 'text-slate-400'}>
+                    <span className={`truncate ${cat.active ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
                       {cat.name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-xs text-slate-500">Limit (RM):</span>
                     <input
                       type="number"
@@ -900,7 +947,7 @@ export function AdminView({
       {/* User Edit Modal */}
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
             <div className="border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">
                 Edit User — {editingUser.fullName}
@@ -1041,7 +1088,7 @@ export function AdminView({
       {/* Company Edit Modal */}
       {editingCompany && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
             <div className="border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">Edit Company Details</h3>
             </div>

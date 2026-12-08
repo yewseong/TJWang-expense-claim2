@@ -32,6 +32,11 @@
 }
 
 @layer base {
+  html, body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   html {
     font-family: var(--font-sans);
     color: #162442;
@@ -41,6 +46,27 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  img, video, canvas, svg {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Prevent iOS Safari input focus auto-zoom on phones */
+@media (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px;
   }
 }
 
