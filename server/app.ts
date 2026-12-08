@@ -120,21 +120,47 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
   const router = express.Router();
 
   // Health endpoint always responds even if Firebase is not configured
-  router.get(
-    '/health',
-    asyncHandler(async (_req, res) => {
-      const configError = deps.getConfigError();
-      const serviceAccountEmail = deps.getRuntimeServiceAccount
-        ? await deps.getRuntimeServiceAccount().catch(() => null)
-        : null;
-      res.json({
-        status: 'ok',
-        firebaseConfigured: !configError,
-        error: configError,
-        serviceAccountEmail,
-      });
-    }),
-  );
+  router.get('/health', (_req, res) => {
+    const configError = deps.getConfigError();
+    res.json({
+      status: 'ok',
+      firebaseConfigured: !configError,
+      error: configError,
+    });
+  });
+
+  // Public runtime Firebase web configuration (always responds, never cached)
+  router.get('/public/firebase-config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    const apiKey = (
+      process.env.FIREBASE_WEB_API_KEY ||
+      process.env.VITE_FIREBASE_API_KEY ||
+      ''
+    ).trim();
+    const projectId = (
+      process.env.FIREBASE_PROJECT_ID ||
+      process.env.VITE_FIREBASE_PROJECT_ID ||
+      ''
+    ).trim();
+    const authDomain =
+      (
+        process.env.FIREBASE_AUTH_DOMAIN ||
+        process.env.VITE_FIREBASE_AUTH_DOMAIN ||
+        ''
+      ).trim() || (projectId ? `${projectId}.firebaseapp.com` : '');
+    const appId = (
+      process.env.FIREBASE_WEB_APP_ID ||
+      process.env.VITE_FIREBASE_APP_ID ||
+      ''
+    ).trim();
+
+    res.json({
+      apiKey,
+      authDomain,
+      projectId,
+      appId,
+    });
+  });
 
   // Require Firebase configuration for all other API routes
   router.use((_req, res, next) => {
@@ -800,6 +826,43 @@ export function createApiRouter(deps: ApiDependencies): express.Router {
         String(req.body?.confirmation || ''),
       );
       res.json(result);
+    }),
+  );
+
+  // Admin-only system diagnostics (never exposed publicly)
+  router.get(
+    '/admin/diagnostics',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      if (!canAccessAdmin(req.actor!)) {
+        throw new HttpError(403, 'Admin access required.');
+      }
+
+      const bootstrapEmail = deps.getBootstrapAdminEmail
+        ? deps.getBootstrapAdminEmail()
+        : (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim();
+
+      const [serviceAccountEmail, firestoreReachable, storageReachable] = await Promise.all([
+        deps.getRuntimeServiceAccount
+          ? deps.getRuntimeServiceAccount().catch(() => null)
+          : Promise.resolve(null),
+        deps.repo
+          .getSettings()
+          .then(() => true)
+          .catch(() => false),
+        deps.storage
+          .listFiles('', 1)
+          .then(() => true)
+          .catch(() => false),
+      ]);
+
+      res.json({
+        serviceAccountEmail,
+        firebaseConfigured: !deps.getConfigError(),
+        firestoreReachable,
+        storageReachable,
+        bootstrapEmailConfigured: Boolean(bootstrapEmail),
+      });
     }),
   );
 

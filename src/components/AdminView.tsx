@@ -73,9 +73,36 @@ export function AdminView({
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [purgeError, setPurgeError] = useState('');
 
+  // System status diagnostics (admin-only)
+  const [diagnostics, setDiagnostics] = useState<db.AdminDiagnostics | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState('');
+
   const alreadyPurged =
     snapshot.auditLogs.some((l) => l.action === 'DEMO_DATA_PURGED') ||
     Boolean(purgePreview?.alreadyPurged);
+
+  useEffect(() => {
+    if (tab !== 'settings') return;
+    let active = true;
+    setDiagnosticsLoading(true);
+    setDiagnosticsError('');
+    db.getAdminDiagnostics()
+      .then((res) => {
+        if (active) setDiagnostics(res);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setDiagnosticsError((err as Error)?.message || 'Unable to load system status.');
+        }
+      })
+      .finally(() => {
+        if (active) setDiagnosticsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== 'settings' || alreadyPurged) return;
@@ -728,6 +755,69 @@ export function AdminView({
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Save Settings (Logged to Audit Trail)
             </button>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-900">System status</h2>
+              <button
+                type="button"
+                disabled={diagnosticsLoading}
+                onClick={() => {
+                  setDiagnosticsLoading(true);
+                  setDiagnosticsError('');
+                  db.getAdminDiagnostics()
+                    .then((res) => setDiagnostics(res))
+                    .catch((err: unknown) =>
+                      setDiagnosticsError((err as Error)?.message || 'Unable to refresh status.'),
+                    )
+                    .finally(() => setDiagnosticsLoading(false));
+                }}
+                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {diagnosticsLoading ? 'Checking...' : 'Re-check'}
+              </button>
+            </div>
+
+            {diagnosticsLoading && !diagnostics ? (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Checking Google Cloud &amp; Firebase connectivity...
+              </div>
+            ) : diagnosticsError ? (
+              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                {diagnosticsError}
+              </div>
+            ) : diagnostics ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  {[
+                    { label: 'Firebase server config', ok: diagnostics.firebaseConfigured },
+                    { label: 'Firestore reachable (settings/app)', ok: diagnostics.firestoreReachable },
+                    { label: 'Cloud Storage bucket reachable', ok: diagnostics.storageReachable },
+                    { label: 'Bootstrap admin email configured', ok: diagnostics.bootstrapEmailConfigured },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2"
+                    >
+                      <span className="font-medium text-slate-700">{item.label}</span>
+                      {item.ok ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      ) : (
+                        <XCircle className="h-4 w-4 shrink-0 text-red-600" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="text-xs text-slate-600">
+                  <span className="font-medium text-slate-700">Runtime service account:</span>{' '}
+                  <span className="font-mono text-slate-800 break-all">
+                    {diagnostics.serviceAccountEmail || 'Not detected (local / non-GCP environment)'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {!alreadyPurged && (

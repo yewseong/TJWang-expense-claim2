@@ -1123,18 +1123,15 @@ describe('server API integration', () => {
     expect(previewAfter.data.counts.claims).toBe(0);
   });
 
-  it('reports runtime service account email on /api/health and differentiates GCP permission errors', async () => {
+  it('keeps /api/health free of service account email and differentiates GCP permission errors', async () => {
     const harness = await createTestHarness({
       runtimeServiceAccount: 'cloudrun-runtime@example.iam.gserviceaccount.com',
     });
 
-    const health = await apiJson<{
-      status: string;
-      firebaseConfigured: boolean;
-      serviceAccountEmail: string | null;
-    }>(harness.baseUrl, '/api/health');
+    const health = await apiJson<Record<string, unknown>>(harness.baseUrl, '/api/health');
     expect(health.status).toBe(200);
-    expect(health.data.serviceAccountEmail).toBe('cloudrun-runtime@example.iam.gserviceaccount.com');
+    expect(Object.keys(health.data).sort()).toEqual(['error', 'firebaseConfigured', 'status']);
+    expect(health.data.serviceAccountEmail).toBeUndefined();
 
     // Simulate Firestore PERMISSION_DENIED
     harness.repo.getAllCompanies = async () => {
@@ -1158,6 +1155,150 @@ describe('server API integration', () => {
     expect(stErr.data.error).toContain('Cloud Storage permission denied');
     expect(stErr.data.error).toContain('roles/storage.objectAdmin');
     expect(stErr.data.error).toContain('cloudrun-runtime@example.iam.gserviceaccount.com');
+  });
+
+  it('serves runtime Firebase web config from env on /api/public/firebase-config without exposing other env vars', async () => {
+    const harness = await createTestHarness({
+      configError: 'Database not configured: test bypass check',
+    });
+
+    const envKeys = [
+      'FIREBASE_WEB_API_KEY',
+      'VITE_FIREBASE_API_KEY',
+      'FIREBASE_AUTH_DOMAIN',
+      'VITE_FIREBASE_AUTH_DOMAIN',
+      'FIREBASE_PROJECT_ID',
+      'VITE_FIREBASE_PROJECT_ID',
+      'FIREBASE_WEB_APP_ID',
+      'VITE_FIREBASE_APP_ID',
+      'GEMINI_API_KEY',
+      'INTERNAL_SECRET_TEST',
+    ] as const;
+    const savedEnv: Record<string, string | undefined> = {};
+    for (const key of envKeys) {
+      savedEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+
+    try {
+      process.env.FIREBASE_WEB_API_KEY = 'runtime-api-key';
+      process.env.FIREBASE_PROJECT_ID = 'runtime-proj-id';
+      process.env.FIREBASE_WEB_APP_ID = '1:123:web:abc';
+      process.env.GEMINI_API_KEY = 'do-not-leak-gemini';
+      process.env.INTERNAL_SECRET_TEST = 'do-not-leak-secret';
+
+      const res = await fetch(`${harness.baseUrl}/api/public/firebase-config`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-cache');
+      const data = (await res.json()) as Record<string, unknown>;
+
+      expect(Object.keys(data).sort()).toEqual(['apiKey', 'appId', 'authDomain', 'projectId']);
+      expect(data).toEqual({
+        apiKey: 'runtime-api-key',
+        authDomain: 'runtime-proj-id.firebaseapp.com',
+        projectId: 'runtime-proj-id',
+        appId: '1:123:web:abc',
+      });
+      const serialized = JSON.stringify(data);
+      expect(serialized).not.toContain('do-not-leak-gemini');
+      expect(serialized).not.toContain('do-not-leak-secret');
+
+      // Also verifies VITE_* fallback + explicit authDomain override at request time
+      delete process.env.FIREBASE_WEB_API_KEY;
+      delete process.env.FIREBASE_PROJECT_ID;
+      delete process.env.FIREBASE_WEB_APP_ID;
+      process.env.VITE_FIREBASE_API_KEY = 'vite-api-key';
+      process.env.FIREBASE_AUTH_DOMAIN = 'custom.auth.domain';
+      process.env.VITE_FIREBASE_PROJECT_ID = 'vite-proj-id';
+      process.env.VITE_FIREBASE_APP_ID = '1:999:web:xyz';
+
+      const res2 = await fetch(`${harness.baseUrl}/api/public/firebase-config`);
+      expect(res2.status).toBe(200);
+      const data2 = (await res2.json()) as Record<string, unknown>;
+      expect(data2).toEqual({
+        apiKey: 'vite-api-key',
+        authDomain: 'custom.auth.domain',
+        projectId: 'vite-proj-id',
+        appId: '1:999:web:xyz',
+      });
+    } finally {
+      for (const key of envKeys) {
+        if (savedEnv[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = savedEnv[key];
+        }
+      }
+    }
+  });
+
+  it('exposes serviceAccountEmail and system health only to admins via /api/admin/diagnostics', async () => {
+    const harness = await createTestHarness({
+      bootstrapAdminEmail: 'admin@wanggroup.my',
+      runtimeServiceAccount: 'diag-sa@project.iam.gserviceaccount.com',
+    });
+
+    seedUser(harness, {
+      id: 'staff-diag',
+      token: 'tok-staff-diag',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      roles: ['EMPLOYEE'],
+    });
+    seedUser(harness, {
+      id: 'admin-diag',
+      token: 'tok-admin-diag',
+      email: 'admin@wanggroup.my',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      roles: ['EMPLOYEE', 'ADMIN'],
+    });
+
+    // Unauthenticated -> 401
+    const unauth = await apiJson(harness.baseUrl, '/api/admin/diagnostics');
+    expect(unauth.status).toBe(401);
+
+    // Non-admin -> 403
+    const nonAdmin = await apiJson(harness.baseUrl, '/api/admin/diagnostics', {
+      token: 'tok-staff-diag',
+    });
+    expect(nonAdmin.status).toBe(403);
+
+    // Admin -> 200 with full diagnostics
+    const adminRes = await apiJson<{
+      serviceAccountEmail: string | null;
+      firebaseConfigured: boolean;
+      firestoreReachable: boolean;
+      storageReachable: boolean;
+      bootstrapEmailConfigured: boolean;
+    }>(harness.baseUrl, '/api/admin/diagnostics', {
+      token: 'tok-admin-diag',
+    });
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.data).toEqual({
+      serviceAccountEmail: 'diag-sa@project.iam.gserviceaccount.com',
+      firebaseConfigured: true,
+      firestoreReachable: true,
+      storageReachable: true,
+      bootstrapEmailConfigured: true,
+    });
+
+    // Firestore/Storage failure sets reachable flags to false cleanly
+    harness.repo.getSettings = async () => {
+      throw new Error('PERMISSION_DENIED');
+    };
+    harness.storage.listFiles = async () => {
+      throw new Error('storage error');
+    };
+    const degradedRes = await apiJson<{
+      firestoreReachable: boolean;
+      storageReachable: boolean;
+    }>(harness.baseUrl, '/api/admin/diagnostics', {
+      token: 'tok-admin-diag',
+    });
+    expect(degradedRes.status).toBe(200);
+    expect(degradedRes.data.firestoreReachable).toBe(false);
+    expect(degradedRes.data.storageReachable).toBe(false);
   });
 });
 

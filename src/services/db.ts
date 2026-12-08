@@ -444,6 +444,18 @@ export interface DemoPurgeCounts {
   receiptFiles: number;
 }
 
+export interface AdminDiagnostics {
+  serviceAccountEmail: string | null;
+  firebaseConfigured: boolean;
+  firestoreReachable: boolean;
+  storageReachable: boolean;
+  bootstrapEmailConfigured: boolean;
+}
+
+export async function getAdminDiagnostics(): Promise<AdminDiagnostics> {
+  return apiFetch('/api/admin/diagnostics', { isMutation: false });
+}
+
 export async function getDemoPurgePreview(): Promise<{
   counts: DemoPurgeCounts;
   alreadyPurged: boolean;

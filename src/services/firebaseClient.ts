@@ -12,19 +12,70 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 
-const firebaseWebConfig = {
+interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId: string;
+}
+
+const buildTimeConfig: FirebaseWebConfig = {
   apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
   authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
   projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
   appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
 };
 
+let firebaseWebConfig: FirebaseWebConfig = {
+  ...buildTimeConfig,
+  authDomain:
+    buildTimeConfig.authDomain ||
+    (buildTimeConfig.projectId ? `${buildTimeConfig.projectId}.firebaseapp.com` : ''),
+};
+
+let initPromise: Promise<void> | null = null;
+
+export function initFirebaseClient(): Promise<void> {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      const response = await fetch('/api/public/firebase-config', { cache: 'no-store' });
+      if (!response.ok) return;
+
+      const data = (await response.json()) as Partial<FirebaseWebConfig>;
+      const rtApiKey = typeof data.apiKey === 'string' ? data.apiKey.trim() : '';
+      const rtProjectId = typeof data.projectId === 'string' ? data.projectId.trim() : '';
+      const rtAuthDomain = typeof data.authDomain === 'string' ? data.authDomain.trim() : '';
+      const rtAppId = typeof data.appId === 'string' ? data.appId.trim() : '';
+
+      const resolvedProjectId = rtProjectId || buildTimeConfig.projectId;
+      const resolvedAuthDomain =
+        rtAuthDomain ||
+        (rtProjectId ? `${rtProjectId}.firebaseapp.com` : '') ||
+        buildTimeConfig.authDomain ||
+        (resolvedProjectId ? `${resolvedProjectId}.firebaseapp.com` : '');
+
+      firebaseWebConfig = {
+        apiKey: rtApiKey || buildTimeConfig.apiKey,
+        authDomain: resolvedAuthDomain,
+        projectId: resolvedProjectId,
+        appId: rtAppId || buildTimeConfig.appId,
+      };
+    } catch {
+      // Endpoint unreachable: keep build-time import.meta.env fallback
+    }
+  })();
+
+  return initPromise;
+}
+
 export function getMissingClientFirebaseVars(): string[] {
   const missing: string[] = [];
-  if (!firebaseWebConfig.apiKey) missing.push('VITE_FIREBASE_API_KEY');
-  if (!firebaseWebConfig.authDomain) missing.push('VITE_FIREBASE_AUTH_DOMAIN');
-  if (!firebaseWebConfig.projectId) missing.push('VITE_FIREBASE_PROJECT_ID');
-  if (!firebaseWebConfig.appId) missing.push('VITE_FIREBASE_APP_ID');
+  if (!firebaseWebConfig.apiKey) missing.push('FIREBASE_WEB_API_KEY / VITE_FIREBASE_API_KEY');
+  if (!firebaseWebConfig.authDomain) missing.push('FIREBASE_AUTH_DOMAIN / VITE_FIREBASE_AUTH_DOMAIN');
+  if (!firebaseWebConfig.projectId) missing.push('FIREBASE_PROJECT_ID / VITE_FIREBASE_PROJECT_ID');
+  if (!firebaseWebConfig.appId) missing.push('FIREBASE_WEB_APP_ID / VITE_FIREBASE_APP_ID');
   return missing;
 }
 

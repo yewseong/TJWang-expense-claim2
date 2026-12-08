@@ -133,7 +133,7 @@ export interface StorageService {
   uploadFile(storagePath: string, buffer: Buffer, contentType: string): Promise<void>;
   downloadFile(storagePath: string): Promise<{ buffer: Buffer; contentType: string } | null>;
   deleteFile(storagePath: string): Promise<void>;
-  listFiles(prefix: string): Promise<string[]>;
+  listFiles(prefix: string, maxResults?: number): Promise<string[]>;
 }
 
 export interface DecodedAuthUser {
@@ -686,9 +686,11 @@ export class FirestoreStorageService implements StorageService {
     await bucket.file(storagePath).delete({ ignoreNotFound: true });
   }
 
-  async listFiles(prefix: string): Promise<string[]> {
+  async listFiles(prefix: string, maxResults?: number): Promise<string[]> {
     const bucket = getAdminBucket();
-    const [files] = await bucket.getFiles({ prefix });
+    const [files] = await bucket.getFiles(
+      maxResults !== undefined ? { prefix, maxResults } : { prefix },
+    );
     return files.map((f) => f.name);
   }
 }
@@ -1058,8 +1060,9 @@ export class InMemoryStorageService implements StorageService {
     this.files.delete(storagePath);
   }
 
-  async listFiles(prefix: string): Promise<string[]> {
-    return Array.from(this.files.keys()).filter((k) => k.startsWith(prefix));
+  async listFiles(prefix: string, maxResults?: number): Promise<string[]> {
+    const matches = Array.from(this.files.keys()).filter((k) => k.startsWith(prefix));
+    return maxResults !== undefined ? matches.slice(0, maxResults) : matches;
   }
 }
 

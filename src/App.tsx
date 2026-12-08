@@ -5,6 +5,7 @@ import type { AppNotification, PortalDatabase, User } from './types';
 import * as db from './services/db';
 import {
   getMissingClientFirebaseVars,
+  initFirebaseClient,
   isFirebaseClientConfigured,
   signOutClient,
   subscribeAuthState,
@@ -49,6 +50,7 @@ const SYNC_INTERVAL_MS = 15000;
 
 export default function App() {
   const [healthChecked, setHealthChecked] = useState(false);
+  const [firebaseInitDone, setFirebaseInitDone] = useState(false);
   const [serverConfigError, setServerConfigError] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -69,10 +71,10 @@ export default function App() {
   const [overlay, setOverlay] = useState<OverlayView>(null);
   const landedUidRef = useRef<string | null>(null);
 
-  const clientMissingVars = getMissingClientFirebaseVars();
-  const clientConfigured = isFirebaseClientConfigured();
+  const clientMissingVars = firebaseInitDone ? getMissingClientFirebaseVars() : [];
+  const clientConfigured = firebaseInitDone ? isFirebaseClientConfigured() : false;
 
-  // Check server Firebase status on startup
+  // Check server Firebase status and load runtime Firebase web config on startup
   useEffect(() => {
     let active = true;
     db.checkHealth()
@@ -87,13 +89,19 @@ export default function App() {
       .finally(() => {
         if (active) setHealthChecked(true);
       });
+
+    initFirebaseClient().finally(() => {
+      if (active) setFirebaseInitDone(true);
+    });
+
     return () => {
       active = false;
     };
   }, []);
 
-  // Subscribe to Firebase Web Auth state
+  // Subscribe to Firebase Web Auth state once runtime config is loaded
   useEffect(() => {
+    if (!firebaseInitDone) return;
     if (!clientConfigured) {
       setAuthReady(true);
       return;
@@ -113,7 +121,7 @@ export default function App() {
       }
     });
     return unsub;
-  }, [clientConfigured]);
+  }, [firebaseInitDone, clientConfigured]);
 
   const loadAccountAndBootstrap = useCallback(
     async (fbUser: FirebaseUser | null, silent = false) => {
@@ -272,7 +280,7 @@ export default function App() {
     return { approvalsWaiting, financeWaiting, cfoWaiting, pendingSignups };
   }, [currentUser, visibleClaims, snapshot]);
 
-  if (!healthChecked || !authReady) {
+  if (!healthChecked || !firebaseInitDone || !authReady) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
