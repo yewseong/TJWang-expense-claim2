@@ -6,7 +6,7 @@ export type Role =
   | 'GROUP_CFO'
   | 'ADMIN';
 
-export type AccountStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'DEACTIVATED' | 'REJECTED';
+export type AccountStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'DEACTIVATED' | 'REJECTED' | 'REMOVED';
 
 export type BankDetailsStatus = 'VERIFIED' | 'PENDING_VERIFICATION';
 
@@ -70,6 +70,8 @@ export interface User {
   bankDetailsStatus: BankDetailsStatus;
   pendingBankDetails?: PendingBankDetails | null;
   createdAt: string;
+  removedAt?: string;
+  removedByUserId?: string;
   limited?: boolean;
 }
 

@@ -14,6 +14,8 @@ import type {
   User,
 } from '../src/types/index.ts';
 import { getAdminAuth, getAdminBucket, getAdminFirestore } from './firebaseAdmin.ts';
+import { normalizeRoles } from '../src/domain/permissions.ts';
+import { HttpError } from './workflow.ts';
 import { createReferenceData } from '../src/services/referenceData.ts';
 
 export function makeServerUid(prefix: string): string {
@@ -163,6 +165,8 @@ export interface DecodedAuthUser {
 export interface AuthAdminService {
   verifyIdToken(idToken: string): Promise<DecodedAuthUser>;
   setUserDisabled(uid: string, disabled: boolean): Promise<void>;
+  createUser(payload: { email: string; displayName: string }): Promise<{ uid: string }>;
+  deleteUser(uid: string): Promise<void>;
 }
 
 const COLLECTIONS = {
@@ -276,12 +280,15 @@ export class FirestoreRepository implements ClaimsRepository {
   }
 
   async getAllUsers(): Promise<User[]> {
-    return this.readCollection<User>(COLLECTIONS.users);
+    const list = await this.readCollection<User>(COLLECTIONS.users);
+    return list.map((u) => ({ ...u, roles: normalizeRoles(u.roles) }));
   }
 
   async getUserById(id: string): Promise<User | null> {
     const doc = await this.db.collection(COLLECTIONS.users).doc(id).get();
-    return doc.exists ? (doc.data() as User) : null;
+    if (!doc.exists) return null;
+    const u = doc.data() as User;
+    return { ...u, roles: normalizeRoles(u.roles) };
   }
 
   async getCategories(): Promise<Category[]> {
@@ -463,15 +470,25 @@ export class FirestoreRepository implements ClaimsRepository {
         },
 
         getUser: async (id) => {
-          if (userOverlay.has(id)) return cloneData(userOverlay.get(id)!);
+          if (userOverlay.has(id)) {
+            const u = userOverlay.get(id)!;
+            return cloneData({ ...u, roles: normalizeRoles(u.roles) });
+          }
           const doc = await t.get(this.db.collection(COLLECTIONS.users).doc(id));
-          return doc.exists ? (doc.data() as User) : null;
+          if (!doc.exists) return null;
+          const u = doc.data() as User;
+          return { ...u, roles: normalizeRoles(u.roles) };
         },
         getAllUsers: async () => {
           const snap = await t.get(this.db.collection(COLLECTIONS.users));
           const map = new Map<string, User>();
-          for (const d of snap.docs) map.set(d.id, d.data() as User);
-          for (const [k, v] of userOverlay.entries()) map.set(k, v);
+          for (const d of snap.docs) {
+            const u = d.data() as User;
+            map.set(d.id, { ...u, roles: normalizeRoles(u.roles) });
+          }
+          for (const [k, v] of userOverlay.entries()) {
+            map.set(k, { ...v, roles: normalizeRoles(v.roles) });
+          }
           return Array.from(map.values());
         },
         setUser: (user) => {
@@ -813,6 +830,31 @@ export class FirestoreAuthAdminService implements AuthAdminService {
   async setUserDisabled(uid: string, disabled: boolean): Promise<void> {
     await getAdminAuth().updateUser(uid, { disabled });
   }
+
+  async createUser(payload: { email: string; displayName: string }): Promise<{ uid: string }> {
+    try {
+      const userRecord = await getAdminAuth().createUser({
+        email: payload.email,
+        displayName: payload.displayName,
+        emailVerified: true,
+      });
+      return { uid: userRecord.uid };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('already exists') || msg.includes('EMAIL_EXISTS')) {
+        throw new HttpError(409, 'An account with this email already exists.');
+      }
+      throw err;
+    }
+  }
+
+  async deleteUser(uid: string): Promise<void> {
+    try {
+      await getAdminAuth().deleteUser(uid);
+    } catch {
+      // ignore if not found
+    }
+  }
 }
 
 /**
@@ -879,12 +921,15 @@ export class InMemoryRepository implements ClaimsRepository {
   }
 
   async getAllUsers(): Promise<User[]> {
-    return cloneData(Array.from(this.users.values()));
+    return cloneData(Array.from(this.users.values())).map((u) => ({
+      ...u,
+      roles: normalizeRoles(u.roles),
+    }));
   }
 
   async getUserById(id: string): Promise<User | null> {
     const u = this.users.get(id);
-    return u ? cloneData(u) : null;
+    return u ? cloneData({ ...u, roles: normalizeRoles(u.roles) }) : null;
   }
 
   async getCategories(): Promise<Category[]> {
@@ -1022,9 +1067,13 @@ export class InMemoryRepository implements ClaimsRepository {
 
         getUser: async (id) => {
           const u = stagedUsers.get(id);
-          return u ? cloneData(u) : null;
+          return u ? cloneData({ ...u, roles: normalizeRoles(u.roles) }) : null;
         },
-        getAllUsers: async () => cloneData(Array.from(stagedUsers.values())),
+        getAllUsers: async () =>
+          cloneData(Array.from(stagedUsers.values())).map((u) => ({
+            ...u,
+            roles: normalizeRoles(u.roles),
+          })),
         setUser: (user) => {
           stagedUsers.set(user.id, cloneData(user));
         },
@@ -1178,6 +1227,7 @@ export class InMemoryStorageService implements StorageService {
 export class FakeAuthAdminService implements AuthAdminService {
   tokens = new Map<string, DecodedAuthUser>();
   disabledUids = new Set<string>();
+  createdUsers = new Map<string, { email: string; displayName: string }>();
 
   registerToken(token: string, user: DecodedAuthUser): void {
     this.tokens.set(token, user);
@@ -1194,5 +1244,22 @@ export class FakeAuthAdminService implements AuthAdminService {
   async setUserDisabled(uid: string, disabled: boolean): Promise<void> {
     if (disabled) this.disabledUids.add(uid);
     else this.disabledUids.delete(uid);
+  }
+
+  async createUser(payload: { email: string; displayName: string }): Promise<{ uid: string }> {
+    const emailLower = payload.email.trim().toLowerCase();
+    for (const u of this.createdUsers.values()) {
+      if (u.email.toLowerCase() === emailLower) {
+        throw new HttpError(409, 'An account with this email already exists.');
+      }
+    }
+    const uid = makeServerUid('usr');
+    this.createdUsers.set(uid, { email: payload.email, displayName: payload.displayName });
+    return { uid };
+  }
+
+  async deleteUser(uid: string): Promise<void> {
+    this.createdUsers.delete(uid);
+    this.disabledUids.delete(uid);
   }
 }

@@ -33,7 +33,7 @@ interface UserManagementViewProps {
   onViewMemberClaims: (member: User) => void;
 }
 
-type ManageTab = 'PENDING_APPROVAL' | 'ACTIVE' | 'DEACTIVATED' | 'REJECTED';
+type ManageTab = 'PENDING_APPROVAL' | 'ACTIVE' | 'DEACTIVATED' | 'REJECTED' | 'REMOVED';
 
 const ALL_ROLES: Role[] = [
   'EMPLOYEE',
@@ -53,7 +53,7 @@ const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Admin',
 };
 
-function statusLabel(status: AccountStatus): string {
+function statusLabel(status: AccountStatus | 'REMOVED'): string {
   switch (status) {
     case 'ACTIVE':
       return 'Active';
@@ -63,16 +63,19 @@ function statusLabel(status: AccountStatus): string {
       return 'Deactivated';
     case 'REJECTED':
       return 'Rejected';
+    case 'REMOVED':
+      return 'Removed';
   }
 }
 
-function statusBadgeClass(status: AccountStatus): string {
+function statusBadgeClass(status: AccountStatus | 'REMOVED'): string {
   switch (status) {
     case 'ACTIVE':
       return 'bg-success-tint text-success';
     case 'PENDING_APPROVAL':
       return 'bg-warning-tint text-warning';
     case 'REJECTED':
+    case 'REMOVED':
       return 'bg-danger-tint text-danger';
     case 'DEACTIVATED':
     default:
@@ -126,6 +129,116 @@ export function UserManagementView({
   const [historyLogs, setHistoryLogs] = useState<AuditLogEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
+
+  // Add User modal state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [addEmail, setAddEmail] = useState('');
+  const [addFullName, setAddFullName] = useState('');
+  const [addIcOrStaffNo, setAddIcOrStaffNo] = useState('');
+  const [addMobile, setAddMobile] = useState('');
+  const [addCompanyId, setAddCompanyId] = useState(snapshot.companies[0]?.id || '');
+  const [addDepartmentId, setAddDepartmentId] = useState(snapshot.departments[0]?.id || '');
+  const [addRoles, setAddRoles] = useState<Role[]>(['EMPLOYEE']);
+  const [addBankName, setAddBankName] = useState('');
+  const [addBankHolder, setAddBankHolder] = useState('');
+  const [addBankAccountNo, setAddBankAccountNo] = useState('');
+  const [addModalError, setAddModalError] = useState('');
+
+  // Warning expansion state
+  const [warningExpanded, setWarningExpanded] = useState(false);
+
+  // Remove confirmation modal state
+  const [showRemoveModal, setShowRemoveModal] = useState(false);
+  const [removePreview, setRemovePreview] = useState<{ hasHistory: boolean; claimCount: number; pvCount: number } | null>(null);
+  const [removeError, setRemoveError] = useState('');
+  const [removeLoading, setRemoveLoading] = useState(false);
+
+  const handleCreateUser = async () => {
+    if (busy) return;
+    setBusy(true);
+    setAddModalError('');
+    try {
+      await db.adminCreateUser({
+        email: addEmail,
+        fullName: addFullName,
+        icOrStaffNo: addIcOrStaffNo,
+        mobile: addMobile,
+        companyId: addCompanyId,
+        departmentId: addDepartmentId,
+        roles: addRoles,
+        bankName: addBankName,
+        bankAccountHolder: addBankHolder,
+        bankAccountNo: addBankAccountNo,
+      });
+      setShowAddModal(false);
+      await onDataChanged();
+      setNotice(`Successfully created user account for ${addFullName}.`);
+    } catch (err: unknown) {
+      setAddModalError((err as Error)?.message || 'Unable to create user.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestoreUser = async (user: User) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await db.adminRestoreUser(user.id);
+      await onDataChanged();
+      setNotice(`Restored user account for ${user.fullName}.`);
+    } catch (err: unknown) {
+      setNotice((err as Error)?.message || 'Unable to restore user.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendSetupEmail = async (user: User) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await db.adminResendSetupEmail(user.id);
+      setNotice(`Sent password set-up email to ${user.email}.`);
+    } catch (err: unknown) {
+      setDrawerError((err as Error)?.message || 'Unable to send set-up email.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOpenRemoveModal = async () => {
+    if (!drawerUser) return;
+    setRemoveError('');
+    setRemovePreview(null);
+    setShowRemoveModal(true);
+    setRemoveLoading(true);
+    try {
+      const prev = await db.adminGetRemovalPreview(drawerUser.id);
+      setRemovePreview(prev);
+    } catch (err: unknown) {
+      setRemoveError((err as Error)?.message || 'Unable to load removal preview.');
+    } finally {
+      setRemoveLoading(false);
+    }
+  };
+
+  const handleConfirmRemove = async () => {
+    if (!drawerUser || busy) return;
+    setBusy(true);
+    setRemoveError('');
+    try {
+      await db.adminDeleteUser(drawerUser.id);
+      setShowRemoveModal(false);
+      closeDrawer();
+      await onDataChanged();
+      setNotice(`Successfully removed user ${drawerUser.fullName}.`);
+    } catch (err: unknown) {
+      setRemoveError((err as Error)?.message || 'Unable to remove user.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const getCompanyName = (id: string) =>
     snapshot.companies.find((c) => c.id === id)?.name || id;
@@ -199,6 +312,7 @@ export function UserManagementView({
       ACTIVE: managerPreStatusUsers.filter((u) => u.status === 'ACTIVE').length,
       DEACTIVATED: managerPreStatusUsers.filter((u) => u.status === 'DEACTIVATED').length,
       REJECTED: managerPreStatusUsers.filter((u) => u.status === 'REJECTED').length,
+      REMOVED: managerPreStatusUsers.filter((u) => u.status === 'REMOVED').length,
     }),
     [managerPreStatusUsers],
   );
@@ -239,6 +353,7 @@ export function UserManagementView({
   const companiesWithoutHead = snapshot.companies.filter(
     (comp) => !activeUsers.some((u) => u.companyId === comp.id && u.roles.includes('COMPANY_HEAD')),
   );
+  const unassignedCount = (!hasGroupCfo ? 1 : 0) + companiesWithoutHead.length + deptsWithoutHod.length;
 
   const selectedSnapshotUser = useMemo(
     () => (selectedUserId ? baseUsers.find((u) => u.id === selectedUserId) ?? null : null),
@@ -412,6 +527,28 @@ export function UserManagementView({
               : teamSubtitle}
           </p>
         </div>
+        {isManager && (
+          <button
+            type="button"
+            onClick={() => {
+              setAddEmail('');
+              setAddFullName('');
+              setAddIcOrStaffNo('');
+              setAddMobile('');
+              setAddCompanyId(snapshot.companies[0]?.id || '');
+              setAddDepartmentId(snapshot.departments[0]?.id || '');
+              setAddRoles(['EMPLOYEE']);
+              setAddBankName('');
+              setAddBankHolder('');
+              setAddBankAccountNo('');
+              setAddModalError('');
+              setShowAddModal(true);
+            }}
+            className="apple-btn-primary"
+          >
+            Add user
+          </button>
+        )}
       </div>
 
       {notice && (
@@ -421,14 +558,23 @@ export function UserManagementView({
       )}
 
       {/* Manager Mode: Approval role coverage callout if incomplete */}
-      {isManager &&
-        (deptsWithoutHod.length > 0 || companiesWithoutHead.length > 0 || !hasGroupCfo) && (
-          <div className="rounded-[18px] bg-warning-tint p-5 space-y-2 text-[13px] text-label">
+      {isManager && unassignedCount > 0 && (
+        <div className="rounded-[18px] bg-warning-tint p-5 space-y-3 text-[13px] text-label">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 font-semibold text-[15px] text-warning">
               <AlertTriangle className="h-5 w-5 text-warning shrink-0" strokeWidth={1.75} />
-              Approval Role Assignments Incomplete
+              {unassignedCount} approval role{unassignedCount === 1 ? '' : 's'} {unassignedCount === 1 ? 'is' : 'are'} not assigned
             </div>
-            <ul className="list-disc pl-5 space-y-1">
+            <button
+              type="button"
+              onClick={() => setWarningExpanded(!warningExpanded)}
+              className="text-[13px] font-medium text-accent hover:underline"
+            >
+              {warningExpanded ? 'Hide details' : 'Show details'}
+            </button>
+          </div>
+          {warningExpanded && (
+            <ul className="list-disc pl-5 space-y-1 pt-1 border-t border-warning/20">
               {!hasGroupCfo && (
                 <li>
                   No active user has the Group CFO role — claims cannot complete without a final approver.
@@ -445,8 +591,9 @@ export function UserManagementView({
                 </li>
               ))}
             </ul>
-          </div>
-        )}
+          )}
+        </div>
+      )}
 
       {/* Manager Status Tabs */}
       {isManager && (
@@ -457,6 +604,7 @@ export function UserManagementView({
               { id: 'ACTIVE', label: `Active (${tabCounts.ACTIVE})` },
               { id: 'DEACTIVATED', label: `Deactivated (${tabCounts.DEACTIVATED})` },
               { id: 'REJECTED', label: `Rejected (${tabCounts.REJECTED})` },
+              { id: 'REMOVED', label: `Removed (${tabCounts.REMOVED})` },
             ] as Array<{ id: ManageTab; label: string }>
           ).map((t) => (
             <button
@@ -1017,7 +1165,7 @@ export function UserManagementView({
                                 <span className="font-medium">{ROLE_LABELS[role]}</span>
                               </span>
                               {adminLocked && (
-                                <span className="mt-1 pl-6 text-[11px] text-label-secondary">
+                                <span className="mt-1 pl-6 text-[12px] text-label-secondary">
                                   Only an Admin can change this
                                 </span>
                               )}
@@ -1109,6 +1257,24 @@ export function UserManagementView({
                             </div>
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {isManager && drawerUser.status !== 'PENDING_APPROVAL' && (
+                      <div className="pt-4 border-t border-separator/60 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => handleResendSetupEmail(drawerUser)}
+                          className="text-[13px] font-medium text-accent hover:underline"
+                        >
+                          Resend set-up email
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenRemoveModal}
+                          className="text-[13px] font-medium text-danger hover:underline"
+                        >
+                          Remove user...
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1219,6 +1385,219 @@ export function UserManagementView({
                   </button>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add User Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="apple-card w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="type-title text-label">Add New User</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="rounded-full p-2 text-label-secondary hover:bg-fill"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {addModalError && (
+              <div className="rounded-[14px] bg-danger-tint p-4 text-[13px] text-danger">
+                {addModalError}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[13px] font-medium text-label mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  value={addFullName}
+                  onChange={(e) => setAddFullName(e.target.value)}
+                  placeholder="e.g. John Tan"
+                  className="apple-input w-full"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-label mb-1">Email Address *</label>
+                <input
+                  type="email"
+                  value={addEmail}
+                  onChange={(e) => setAddEmail(e.target.value)}
+                  placeholder="e.g. john@wanggroup.my"
+                  className="apple-input w-full"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-medium text-label mb-1">IC or Staff No</label>
+                  <input
+                    type="text"
+                    value={addIcOrStaffNo}
+                    onChange={(e) => setAddIcOrStaffNo(e.target.value)}
+                    className="apple-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-medium text-label mb-1">Mobile No</label>
+                  <input
+                    type="text"
+                    value={addMobile}
+                    onChange={(e) => setAddMobile(e.target.value)}
+                    className="apple-input w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-medium text-label mb-1">Company *</label>
+                  <select
+                    value={addCompanyId}
+                    onChange={(e) => {
+                      setAddCompanyId(e.target.value);
+                      const firstDept = snapshot.departments.find((d) => d.companyId === e.target.value);
+                      if (firstDept) setAddDepartmentId(firstDept.id);
+                    }}
+                    className="apple-input w-full"
+                  >
+                    {snapshot.companies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[13px] font-medium text-label mb-1">Department *</label>
+                  <select
+                    value={addDepartmentId}
+                    onChange={(e) => setAddDepartmentId(e.target.value)}
+                    className="apple-input w-full"
+                  >
+                    {snapshot.departments
+                      .filter((d) => d.companyId === addCompanyId)
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-label mb-2">Roles *</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {ALL_ROLES.map((role) => {
+                    const checked = addRoles.includes(role);
+                    const adminLocked = role === 'ADMIN' && !isAdmin;
+                    return (
+                      <label
+                        key={role}
+                        className={`flex flex-col justify-center rounded-[12px] bg-canvas px-3 py-2.5 text-[13px] ${
+                          adminLocked ? 'opacity-65 cursor-not-allowed text-label-secondary' : 'cursor-pointer text-label'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={adminLocked}
+                            onChange={(e) => {
+                              if (adminLocked) return;
+                              const next = e.target.checked
+                                ? [...addRoles, role]
+                                : addRoles.filter((r) => r !== role);
+                              setAddRoles(next);
+                            }}
+                            className="h-4 w-4 rounded accent-accent"
+                          />
+                          <span className="font-medium">{ROLE_LABELS[role]}</span>
+                        </span>
+                        {adminLocked && (
+                          <span className="mt-1 pl-6 text-[12px] text-label-secondary">
+                            Only an Admin can change this
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-separator/60 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="apple-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleCreateUser}
+                className="apple-btn-primary"
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                Create user
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove Confirmation Modal */}
+      {showRemoveModal && drawerUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="apple-card w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <h3 className="type-title text-label text-danger">Remove User Account</h3>
+            <p className="text-[14px] text-label-secondary">
+              You are about to remove <span className="font-semibold text-label">{drawerUser.fullName}</span> ({drawerUser.email}).
+            </p>
+
+            {removeLoading ? (
+              <div className="py-6 flex items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-accent" />
+              </div>
+            ) : removePreview ? (
+              <div className="rounded-[14px] bg-canvas p-4 space-y-2 text-[13px] text-label">
+                <div>History check results:</div>
+                <div className="font-medium">
+                  {removePreview.hasHistory
+                    ? `User has active history (${removePreview.claimCount} claims, ${removePreview.pvCount} payment vouchers). Account will be soft-removed (disabled) to preserve audit records.`
+                    : 'No claim history found. Account will be permanently deleted.'}
+                </div>
+              </div>
+            ) : null}
+
+            {removeError && (
+              <div className="rounded-[14px] bg-danger-tint p-3 text-[13px] text-danger">
+                {removeError}
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowRemoveModal(false)}
+                className="apple-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || removeLoading}
+                onClick={handleConfirmRemove}
+                className="apple-btn-danger"
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                Confirm removal
+              </button>
             </div>
           </div>
         </div>

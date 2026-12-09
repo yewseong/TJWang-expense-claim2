@@ -524,3 +524,44 @@ export async function markAllNotificationsRead(): Promise<void> {
     method: 'POST',
   });
 }
+
+export async function adminCreateUser(payload: {
+  email: string;
+  fullName: string;
+  icOrStaffNo?: string;
+  mobile?: string;
+  companyId: string;
+  departmentId: string;
+  roles: Role[];
+  bankName?: string;
+  bankAccountHolder?: string;
+  bankAccountNo?: string;
+}): Promise<{ user: User; passwordSetupRequired: boolean }> {
+  return apiFetch('/api/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function adminDeleteUser(userId: string): Promise<{ success: boolean; mode: 'hard' | 'soft' }> {
+  return apiFetch(`/api/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function adminGetRemovalPreview(userId: string): Promise<{ hasHistory: boolean; claimCount: number; pvCount: number }> {
+  return apiFetch(`/api/users/${encodeURIComponent(userId)}/removal-preview`, { isMutation: false });
+}
+
+export async function adminRestoreUser(userId: string): Promise<User> {
+  const res = await apiFetch<{ user: User }>(`/api/users/${encodeURIComponent(userId)}/restore`, {
+    method: 'POST',
+  });
+  return res.user;
+}
+
+export async function adminResendSetupEmail(userId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/users/${encodeURIComponent(userId)}/resend-setup-email`, {
+    method: 'POST',
+  });
+}

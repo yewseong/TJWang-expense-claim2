@@ -7,6 +7,7 @@ import {
   canWithdrawClaim,
   filterVisibleClaims,
   isInUserTeam,
+  normalizeRoles,
 } from './permissions';
 
 function makeUser(overrides: Partial<User> & { id: string; roles: Role[] }): User {
@@ -417,5 +418,18 @@ describe('permissions', () => {
     expect(isInUserTeam(dualHodAndHead, empIwcAudit, deptsWithDual)).toBe(true);
     expect(isInUserTeam(dualHodAndHead, empWas, deptsWithDual)).toBe(true);
     expect(isInUserTeam(dualHodAndHead, empIwcTax, deptsWithDual)).toBe(false);
+  });
+
+  it('normalizes roles correctly across various inputs and aliases', () => {
+    expect(normalizeRoles(['"ADMIN"'])).toEqual(['ADMIN', 'EMPLOYEE']);
+    expect(normalizeRoles('"ADMIN"')).toEqual(['ADMIN', 'EMPLOYEE']);
+    expect(normalizeRoles([' group cfo '])).toEqual(['GROUP_CFO', 'EMPLOYEE']);
+    expect(normalizeRoles(['nonsense'])).toEqual(['EMPLOYEE']);
+    expect(normalizeRoles(['cfo', 'head', 'manager', 'staff'])).toEqual([
+      'CFO_OFFICE',
+      'COMPANY_HEAD',
+      'HOD',
+      'EMPLOYEE',
+    ]);
   });
 });

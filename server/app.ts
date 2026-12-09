@@ -37,7 +37,10 @@ import {
   adminUpdateUserServer,
   approveClaimStepServer,
   cancelPVAndOptionallyReplaceServer,
+  createUserServer,
+  deleteUserServer,
   getBootstrapForUser,
+  getRemovalPreviewServer,
   getUserAuditHistoryServer,
   getUserByIdForActorServer,
   HttpError,
@@ -46,6 +49,8 @@ import {
   recordPaymentAndIssuePVServer,
   registerStaffSignup,
   rejectClaimStepServer,
+  resendSetupEmailServer,
+  restoreUserServer,
   returnClaimStepServer,
   saveOrSubmitClaimServer,
   syncVerifiedUserAndBootstrap,
@@ -963,6 +968,63 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         },
       );
       res.json({ user });
+    }),
+  );
+
+  router.post(
+    '/users',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const user = await createUserServer(deps.repo, deps.authAdmin, req.actor!, {
+        email: String(body.email || ''),
+        fullName: String(body.fullName || ''),
+        icOrStaffNo: String(body.icOrStaffNo || ''),
+        mobile: String(body.mobile || ''),
+        companyId: String(body.companyId || ''),
+        departmentId: String(body.departmentId || ''),
+        roles: Array.isArray(body.roles) ? body.roles : ['EMPLOYEE'],
+        bankName: String(body.bankName || ''),
+        bankAccountHolder: String(body.bankAccountHolder || ''),
+        bankAccountNo: String(body.bankAccountNo || ''),
+      });
+      res.status(201).json({ user, passwordSetupRequired: true });
+    }),
+  );
+
+  router.get(
+    '/users/:id/removal-preview',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const preview = await getRemovalPreviewServer(deps.repo, req.actor!, req.params.id);
+      res.json(preview);
+    }),
+  );
+
+  router.delete(
+    '/users/:id',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const result = await deleteUserServer(deps.repo, deps.authAdmin, req.actor!, req.params.id);
+      res.json(result);
+    }),
+  );
+
+  router.post(
+    '/users/:id/restore',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const user = await restoreUserServer(deps.repo, deps.authAdmin, req.actor!, req.params.id);
+      res.json({ user });
+    }),
+  );
+
+  router.post(
+    '/users/:id/resend-setup-email',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const result = await resendSetupEmailServer(deps.repo, req.actor!, req.params.id);
+      res.json(result);
     }),
   );
 

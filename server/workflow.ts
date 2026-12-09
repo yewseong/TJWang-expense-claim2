@@ -2088,6 +2088,294 @@ export async function adminUpdateUserServer(
   return result;
 }
 
+export async function createUserServer(
+  repo: ClaimsRepository,
+  authAdmin: AuthAdminService,
+  actor: User,
+  payload: {
+    email: string;
+    fullName: string;
+    icOrStaffNo?: string;
+    mobile?: string;
+    companyId: string;
+    departmentId: string;
+    roles: Role[];
+    bankName?: string;
+    bankAccountHolder?: string;
+    bankAccountNo?: string;
+  },
+): Promise<User> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+
+  const email = (payload.email || '').trim().toLowerCase();
+  const fullName = (payload.fullName || '').trim();
+  if (!email || !fullName) {
+    throw new HttpError(400, 'Email and full name are required.');
+  }
+
+  const roles = normalizeValidatedRoles(payload.roles, ['EMPLOYEE']);
+
+  if (roles.includes('ADMIN') && !hasRole(actor, 'ADMIN')) {
+    throw new HttpError(403, 'Only an Admin can assign the Admin role.');
+  }
+
+  const allUsers = await repo.getAllUsers();
+  if (allUsers.some((u) => u.email.toLowerCase() === email)) {
+    throw new HttpError(409, 'An account with this email already exists.');
+  }
+
+  await repo.runTransaction(async (tx) => {
+    const dept = await tx.getDepartment(payload.departmentId);
+    if (!dept || dept.companyId !== payload.companyId) {
+      throw new HttpError(400, 'Selected department does not belong to the selected company.');
+    }
+  });
+
+  const { uid } = await authAdmin.createUser({ email, displayName: fullName });
+
+  const now = new Date().toISOString();
+  const newUser: User = {
+    id: uid,
+    email,
+    fullName,
+    icOrStaffNo: payload.icOrStaffNo?.trim() || '',
+    mobile: payload.mobile?.trim() || '',
+    companyId: payload.companyId,
+    departmentId: payload.departmentId,
+    roles,
+    status: 'ACTIVE',
+    emailVerified: true,
+    bankName: payload.bankName?.trim() || '',
+    bankAccountHolder: payload.bankAccountHolder?.trim() || fullName,
+    bankAccountNo: payload.bankAccountNo?.trim() || '',
+    bankDetailsStatus: payload.bankName?.trim() ? 'PENDING_VERIFICATION' : 'VERIFIED',
+    pendingBankDetails: null,
+    createdAt: now,
+  };
+
+  try {
+    await repo.runTransaction(async (tx) => {
+      tx.setUser(newUser);
+      tx.appendAuditLog({
+        userId: actor.id,
+        userName: actor.fullName,
+        action: 'USER_CREATED',
+        entityType: 'USER',
+        entityId: newUser.id,
+        before: null,
+        after: {
+          email: newUser.email,
+          fullName: newUser.fullName,
+          companyId: newUser.companyId,
+          departmentId: newUser.departmentId,
+          roles: newUser.roles,
+          status: newUser.status,
+        },
+        comment: `Created new user account for ${newUser.fullName} (${newUser.email}).`,
+      });
+      tx.addNotification({
+        userId: newUser.id,
+        title: 'Account Created',
+        message: 'Your portal account has been created by an administrator.',
+        emailPreviewNote: `Email would be sent to ${newUser.email}`,
+        entityId: newUser.id,
+      });
+    });
+  } catch (err) {
+    await authAdmin.deleteUser(uid).catch(() => {});
+    throw err;
+  }
+
+  return newUser;
+}
+
+export async function getRemovalPreviewServer(
+  repo: ClaimsRepository,
+  actor: User,
+  targetUserId: string,
+): Promise<{ hasHistory: boolean; claimCount: number; pvCount: number }> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+  const [allClaims, allPVs, allLogs] = await Promise.all([
+    repo.getAllClaims(),
+    repo.getAllPaymentVouchers(),
+    repo.getAllAuditLogs(),
+  ]);
+
+  const claimCount = allClaims.filter(
+    (c) =>
+      c.employeeId === targetUserId ||
+      c.routeSnapshot.some((s) => s.assignedUserId === targetUserId || s.actedByUserId === targetUserId) ||
+      c.approvalHistory.some((h) => h.userId === targetUserId),
+  ).length;
+
+  const pvCount = allPVs.filter((pv) => pv.employeeId === targetUserId).length;
+  const logCount = allLogs.filter((l) => l.userId === targetUserId).length;
+
+  return {
+    hasHistory: claimCount > 0 || pvCount > 0 || logCount > 0,
+    claimCount,
+    pvCount,
+  };
+}
+
+export async function deleteUserServer(
+  repo: ClaimsRepository,
+  authAdmin: AuthAdminService,
+  actor: User,
+  targetUserId: string,
+): Promise<{ success: boolean; mode: 'hard' | 'soft' }> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+
+  if (actor.id === targetUserId) {
+    throw new HttpError(403, 'You cannot remove your own account.');
+  }
+
+  const targetUser = await repo.getUserById(targetUserId);
+  if (!targetUser) {
+    throw new HttpError(404, 'User not found.');
+  }
+
+  if (targetUser.roles.includes('ADMIN') && !hasRole(actor, 'ADMIN')) {
+    throw new HttpError(403, 'Group CFO cannot remove an Admin account.');
+  }
+
+  if (targetUser.status === 'ACTIVE') {
+    const allUsers = await repo.getAllUsers();
+    if (targetUser.roles.includes('ADMIN')) {
+      const otherActiveAdmins = allUsers.filter(
+        (u) => u.id !== targetUser.id && u.status === 'ACTIVE' && u.roles.includes('ADMIN'),
+      );
+      if (otherActiveAdmins.length === 0) {
+        throw new HttpError(409, 'Cannot remove the last remaining active Admin.');
+      }
+    }
+    if (targetUser.roles.includes('GROUP_CFO')) {
+      const otherActiveGroupCfos = allUsers.filter(
+        (u) => u.id !== targetUser.id && u.status === 'ACTIVE' && u.roles.includes('GROUP_CFO'),
+      );
+      if (otherActiveGroupCfos.length === 0) {
+        throw new HttpError(409, 'Cannot remove the last remaining active Group CFO.');
+      }
+    }
+  }
+
+  const preview = await getRemovalPreviewServer(repo, actor, targetUserId);
+
+  if (!preview.hasHistory) {
+    await authAdmin.deleteUser(targetUserId);
+    await repo.runTransaction(async (tx) => {
+      tx.appendAuditLog({
+        userId: actor.id,
+        userName: actor.fullName,
+        action: 'USER_DELETED',
+        entityType: 'USER',
+        entityId: targetUserId,
+        before: { fullName: targetUser.fullName, email: targetUser.email },
+        after: null,
+        comment: `Permanently deleted user account for ${targetUser.fullName}.`,
+      });
+    });
+    return { success: true, mode: 'hard' };
+  } else {
+    await repo.runTransaction(async (tx) => {
+      const u = await tx.getUser(targetUserId);
+      if (u) {
+        tx.setUser({
+          ...u,
+          status: 'REMOVED',
+          removedAt: new Date().toISOString(),
+          removedByUserId: actor.id,
+        });
+        tx.appendAuditLog({
+          userId: actor.id,
+          userName: actor.fullName,
+          action: 'USER_REMOVED',
+          entityType: 'USER',
+          entityId: targetUserId,
+          before: { status: u.status },
+          after: { status: 'REMOVED' },
+          comment: `Soft-removed user account for ${u.fullName} (retained due to history).`,
+        });
+      }
+    });
+    await authAdmin.setUserDisabled(targetUserId, true);
+    return { success: true, mode: 'soft' };
+  }
+}
+
+export async function restoreUserServer(
+  repo: ClaimsRepository,
+  authAdmin: AuthAdminService,
+  actor: User,
+  targetUserId: string,
+): Promise<User> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+
+  const updated = await repo.runTransaction(async (tx) => {
+    const user = await tx.getUser(targetUserId);
+    if (!user) throw new HttpError(404, 'User not found.');
+
+    const restored: User = {
+      ...user,
+      status: 'ACTIVE',
+      removedAt: undefined,
+      removedByUserId: undefined,
+    };
+
+    tx.setUser(restored);
+    tx.appendAuditLog({
+      userId: actor.id,
+      userName: actor.fullName,
+      action: 'USER_RESTORED',
+      entityType: 'USER',
+      entityId: restored.id,
+      before: { status: user.status },
+      after: { status: 'ACTIVE' },
+      comment: `Restored user account for ${restored.fullName}.`,
+    });
+
+    return restored;
+  });
+
+  await authAdmin.setUserDisabled(targetUserId, false);
+  return updated;
+}
+
+export async function resendSetupEmailServer(
+  repo: ClaimsRepository,
+  actor: User,
+  targetUserId: string,
+): Promise<{ ok: boolean }> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+  const user = await repo.getUserById(targetUserId);
+  if (!user) throw new HttpError(404, 'User not found.');
+
+  await repo.runTransaction(async (tx) => {
+    tx.appendAuditLog({
+      userId: actor.id,
+      userName: actor.fullName,
+      action: 'PASSWORD_RESET_SENT',
+      entityType: 'USER',
+      entityId: user.id,
+      before: null,
+      after: { email: user.email },
+      comment: `Resent password set-up / reset email to ${user.email}.`,
+    });
+  });
+
+  return { ok: true };
+}
+
 export async function adminSaveCompanyServer(
   repo: ClaimsRepository,
   actor: User,

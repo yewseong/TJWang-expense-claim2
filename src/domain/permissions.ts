@@ -1,4 +1,4 @@
-import type { Claim, Department, PaymentVoucher, User } from '../types/index.ts';
+import type { Claim, Department, PaymentVoucher, User, Role } from '../types/index.ts';
 import { getCurrentActiveStep } from './routing.ts';
 
 export type ReportScope =
@@ -12,6 +12,57 @@ export type ReportScope =
 export function hasRole(user: User | null, role: User['roles'][number]): boolean {
   if (!user) return false;
   return user.roles.includes(role);
+}
+
+export function normalizeRoles(input: unknown): Role[] {
+  const rawList: unknown[] = Array.isArray(input)
+    ? input
+    : typeof input === 'string'
+      ? [input]
+      : input !== null && input !== undefined
+        ? [input]
+        : [];
+
+  const rolesSet = new Set<Role>();
+
+  for (const item of rawList) {
+    if (item === null || item === undefined) continue;
+    let str = String(item).trim();
+    // Remove surrounding quotes (" ' `) and brackets ([] {})
+    str = str.replace(/^["'`\[{]+|["'`\]}]+$/g, '').trim();
+    if (!str) continue;
+
+    // Split by comma if multiple in string
+    const parts = str.split(',').map((p) => p.trim().replace(/^["'`\[{]+|["'`\]}]+$/g, '').trim());
+    for (const part of parts) {
+      if (!part) continue;
+      let clean = part.toUpperCase().replace(/[-_\s]+/g, '_');
+      // Map common aliases
+      if (clean === 'GROUPCFO' || clean === 'GROUP_CFO') {
+        rolesSet.add('GROUP_CFO');
+      } else if (clean === 'CFO' || clean === 'CFO_OFFICE') {
+        rolesSet.add('CFO_OFFICE');
+      } else if (clean === 'COMPANYHEAD' || clean === 'HEAD' || clean === 'COMPANY_HEAD') {
+        rolesSet.add('COMPANY_HEAD');
+      } else if (clean === 'STAFF' || clean === 'EMPLOYEE') {
+        rolesSet.add('EMPLOYEE');
+      } else if (clean === 'MANAGER' || clean === 'HOD') {
+        rolesSet.add('HOD');
+      } else if (clean === 'ADMIN') {
+        rolesSet.add('ADMIN');
+      } else {
+        // Check if it's a direct valid Role
+        const validRoles: Role[] = ['EMPLOYEE', 'HOD', 'COMPANY_HEAD', 'CFO_OFFICE', 'GROUP_CFO', 'ADMIN'];
+        if (validRoles.includes(clean as Role)) {
+          rolesSet.add(clean as Role);
+        }
+      }
+    }
+  }
+
+  // Always include EMPLOYEE
+  rolesSet.add('EMPLOYEE');
+  return Array.from(rolesSet);
 }
 
 export function isGroupFinanceOrCfo(user: User | null): boolean {
