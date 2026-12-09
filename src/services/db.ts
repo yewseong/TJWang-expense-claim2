@@ -477,6 +477,7 @@ export interface AdminDiagnostics {
   storageReachable: boolean;
   storageError?: string;
   bootstrapEmailConfigured: boolean;
+  firebaseLoginManagementReachable: boolean;
   receiptAi?: {
     apiKeyConfigured: boolean;
     primaryModel: string;

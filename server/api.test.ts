@@ -831,7 +831,7 @@ describe('server API integration', () => {
     const otherSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
       method: 'POST',
       token: 'tok-staff-other',
-      body: { ...profileBody, fullName: 'Other Staff' },
+      body: { ...profileBody, fullName: 'Other Staff', icOrStaffNo: 'IWC-0002' },
     });
     expect(otherSignup.status).toBe(201);
     expect(otherSignup.data.user.status).toBe('PENDING_APPROVAL');
@@ -889,7 +889,7 @@ describe('server API integration', () => {
     const secondSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
       method: 'POST',
       token: 'tok-second',
-      body: { ...profileBody, fullName: 'Second Staff', icOrStaffNo: 'IWC-0002' },
+      body: { ...profileBody, fullName: 'Second Staff', icOrStaffNo: 'IWC-0003' },
     });
     expect(secondSignup.status).toBe(201);
     expect(secondSignup.data.user.status).toBe('PENDING_APPROVAL');
@@ -1330,6 +1330,7 @@ describe('server API integration', () => {
       firestoreReachable: true,
       storageReachable: true,
       bootstrapEmailConfigured: true,
+      firebaseLoginManagementReachable: expect.any(Boolean),
       receiptAi: {
         apiKeyConfigured: expect.any(Boolean),
         primaryModel: expect.any(String),

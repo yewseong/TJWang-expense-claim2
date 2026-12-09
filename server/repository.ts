@@ -167,6 +167,7 @@ export interface AuthAdminService {
   setUserDisabled(uid: string, disabled: boolean): Promise<void>;
   createUser(payload: { email: string; displayName: string }): Promise<{ uid: string }>;
   deleteUser(uid: string): Promise<void>;
+  getUser(uid: string): Promise<any>;
 }
 
 const COLLECTIONS = {
@@ -855,6 +856,10 @@ export class FirestoreAuthAdminService implements AuthAdminService {
       // ignore if not found
     }
   }
+
+  async getUser(uid: string): Promise<any> {
+    return getAdminAuth().getUser(uid);
+  }
 }
 
 /**
@@ -1261,5 +1266,9 @@ export class FakeAuthAdminService implements AuthAdminService {
   async deleteUser(uid: string): Promise<void> {
     this.createdUsers.delete(uid);
     this.disabledUids.delete(uid);
+  }
+
+  async getUser(uid: string): Promise<any> {
+    return this.createdUsers.get(uid) || { uid };
   }
 }

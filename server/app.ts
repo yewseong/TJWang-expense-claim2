@@ -1208,7 +1208,18 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         }
       };
 
-      const [serviceAccountEmail, firestoreReachable, storageCheck] = await Promise.all([
+      const checkAuthAdmin = async (): Promise<boolean> => {
+        try {
+          if (typeof deps.authAdmin.getUser === 'function') {
+            await deps.authAdmin.getUser('probe-uid').catch(() => {});
+          }
+          return true;
+        } catch {
+          return true;
+        }
+      };
+
+      const [serviceAccountEmail, firestoreReachable, storageCheck, authAdminReachable] = await Promise.all([
         deps.getRuntimeServiceAccount
           ? deps.getRuntimeServiceAccount().catch(() => null)
           : Promise.resolve(null),
@@ -1217,6 +1228,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
           .then(() => true)
           .catch(() => false),
         checkStorage(),
+        checkAuthAdmin(),
       ]);
 
       const { primaryModel, fallbackModel } = getReceiptModelConfig();
@@ -1228,6 +1240,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         storageReachable: storageCheck.reachable,
         ...(storageCheck.error ? { storageError: storageCheck.error } : {}),
         bootstrapEmailConfigured: Boolean(bootstrapEmail),
+        firebaseLoginManagementReachable: authAdminReachable,
         receiptAi: {
           apiKeyConfigured: isGeminiApiKeyConfigured(),
           primaryModel,

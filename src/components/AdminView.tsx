@@ -563,6 +563,7 @@ export function AdminView({
                     { label: 'Firestore reachable (settings/app)', ok: diagnostics.firestoreReachable },
                     { label: 'Cloud Storage bucket reachable', ok: diagnostics.storageReachable },
                     { label: 'Bootstrap admin email configured', ok: diagnostics.bootstrapEmailConfigured },
+                    { label: 'Firebase login management', ok: diagnostics.firebaseLoginManagementReachable },
                   ].map((item) => (
                     <div
                       key={item.label}

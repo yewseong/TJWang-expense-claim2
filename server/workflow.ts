@@ -6,6 +6,7 @@ import {
 } from '../src/domain/approvedAmounts.ts';
 import { evaluateLineFlags, recomputeClaimTotals } from '../src/domain/checks.ts';
 import { formatRM, maskBankAccount, todayISO } from '../src/domain/formatters.ts';
+import { formatIcNumber, isValidIcNumber, isValidIcOrStaffNo } from '../src/domain/icNumber.ts';
 import {
   canAccessAdmin,
   canActOnClaim,
@@ -60,6 +61,30 @@ export class HttpError extends Error {
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
+  }
+}
+
+async function safeSetUserDisabled(
+  authAdmin: AuthAdminService,
+  uid: string,
+  disabled: boolean,
+): Promise<string | undefined> {
+  try {
+    await authAdmin.setUserDisabled(uid, disabled);
+    return undefined;
+  } catch (err: any) {
+    const code = err?.code || err?.status || 'unknown';
+    const message = err?.message || String(err);
+    if (
+      disabled &&
+      (code === 'auth/user-not-found' ||
+        message.includes('user-not-found') ||
+        message.includes('No user record found'))
+    ) {
+      return undefined;
+    }
+    console.error('[auth-admin] could not update Firebase login', { uid, disabled, code, message });
+    return `Saved. However the Firebase login could not be ${disabled ? 'disabled' : 'enabled'}: ${message}. Check that the server's service account has the roles Firebase Authentication Admin and Service Usage Consumer, and that the Identity Toolkit API is enabled. The app still blocks or allows access by the user's status.`;
   }
 }
 
@@ -390,11 +415,14 @@ export async function registerStaffSignup(
   if (!fullName || !icOrStaffNo || !mobile) {
     throw new HttpError(
       400,
-      'Please complete your full name, IC / Staff No., and mobile number.',
+      'Please complete your full name, IC No., and mobile number.',
     );
   }
-  if (!companyId || !departmentId) {
-    throw new HttpError(400, 'Please select your company and department.');
+  if (!isValidIcOrStaffNo(icOrStaffNo)) {
+    throw new HttpError(400, 'Please enter a valid IC No. in format XXXXXX-XX-XXXX.');
+  }
+  if (!companyId) {
+    throw new HttpError(400, 'Please select your company.');
   }
   if (!bankName || !bankAccountHolder || !bankAccountNo) {
     throw new HttpError(400, 'Please complete your bank details for claim reimbursements.');
@@ -418,7 +446,7 @@ export async function registerStaffSignup(
     const [settings, company, dept, allUsers] = await Promise.all([
       tx.getSettings(),
       tx.getCompany(companyId),
-      tx.getDepartment(departmentId),
+      departmentId ? tx.getDepartment(departmentId) : Promise.resolve(null),
       tx.getAllUsers(),
     ]);
 
@@ -438,10 +466,20 @@ export async function registerStaffSignup(
     if (allUsers.some((u) => u.email.toLowerCase() === cleanEmail)) {
       throw new HttpError(409, 'An account with this email already exists.');
     }
+    if (
+      allUsers.some(
+        (u) =>
+          u.status !== 'REJECTED' &&
+          u.id !== decodedAuth.uid &&
+          u.icOrStaffNo === icOrStaffNo,
+      )
+    ) {
+      throw new HttpError(409, 'An account with this IC No. already exists.');
+    }
     if (!company) {
       throw new HttpError(400, 'Selected company does not exist.');
     }
-    if (!dept || dept.companyId !== company.id) {
+    if (departmentId && (!dept || dept.companyId !== company.id)) {
       throw new HttpError(400, 'Selected department does not belong to the selected company.');
     }
 
@@ -453,7 +491,7 @@ export async function registerStaffSignup(
       icOrStaffNo,
       mobile,
       companyId: company.id,
-      departmentId: dept.id,
+      departmentId: dept ? dept.id : '',
       roles: ['EMPLOYEE'],
       status: 'PENDING_APPROVAL',
       emailVerified: decodedAuth.emailVerified,
@@ -566,6 +604,9 @@ export async function saveOrSubmitClaimServer(
 
   if (!Array.isArray(params.lines) || params.lines.length === 0) {
     throw new HttpError(400, 'Add at least one expense line.');
+  }
+  if (!employee.departmentId || !employee.departmentId.trim()) {
+    throw new HttpError(400, 'You must be assigned to a department before submitting claims.');
   }
 
   return repo.runTransaction(async (tx) => {
