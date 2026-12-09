@@ -2,9 +2,9 @@ import { ArrowRight, AlertTriangle, FilePlus2, FileText } from 'lucide-react';
 import type { Claim, PortalDatabase, User } from '../types';
 import { formatDateDMY, formatRM } from '../domain/formatters';
 import {
-  canAccessAdmin,
   canAccessGroupCfoQueue,
   canActOnClaim,
+  canManageUsers,
   hasRole,
 } from '../domain/permissions';
 import {
@@ -61,7 +61,7 @@ export function DashboardView({
   const cfoWaiting = canAccessGroupCfoQueue(currentUser, snapshot.claims)
     ? snapshot.claims.filter((c) => c.status === 'PENDING_CFO' && canActOnClaim(currentUser, c))
     : [];
-  const pendingSignups = canAccessAdmin(currentUser)
+  const pendingSignups = canManageUsers(currentUser)
     ? snapshot.users.filter((u) => u.status === 'PENDING_APPROVAL')
     : [];
 
@@ -223,10 +223,10 @@ export function DashboardView({
           </>
         )}
 
-        {canAccessAdmin(currentUser) && (
+        {canManageUsers(currentUser) && (
           <button
             type="button"
-            onClick={() => onNavigate('admin')}
+            onClick={() => onNavigate('users')}
             className="apple-card p-5 md:p-6 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
           >
             <div className="type-caption text-label-secondary">Pending Staff Sign-Ups</div>
@@ -234,10 +234,10 @@ export function DashboardView({
               <span className="text-[34px] leading-[40px] font-semibold text-label tabular-nums">
                 {pendingSignups.length}
               </span>
-              <span className="type-caption text-label-secondary">Admin Console</span>
+              <span className="type-caption text-label-secondary">Users</span>
             </div>
             <div className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
-              Approve accounts &amp; settings <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Approve accounts &amp; manage roles <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </div>
           </button>
         )}

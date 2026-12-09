@@ -468,11 +468,13 @@ describe('server API integration', () => {
     expect(finFileRes.status).toBe(200);
   });
 
-  it('masks bankAccountNo, icOrStaffNo, and hides auditLogs for regular employees/HODs while exposing them to CFO_OFFICE and ADMIN', async () => {
+  it('scopes user records per role, masks PII for HOD/Company Head, and exposes full records + auditLogs to ADMIN', async () => {
     const harness = await createTestHarness();
     seedUser(harness, {
       id: 'emp-a',
       token: 'tok-emp-a',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
       roles: ['EMPLOYEE'],
       bankAccountNo: '501234567890',
       icOrStaffNo: '910101-01-1234',
@@ -480,18 +482,32 @@ describe('server API integration', () => {
     seedUser(harness, {
       id: 'emp-b',
       token: 'tok-emp-b',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
       roles: ['EMPLOYEE'],
       bankAccountNo: '888877776666',
       icOrStaffNo: '920202-02-9876',
     });
     seedUser(harness, {
+      id: 'hod-a',
+      token: 'tok-hod-a',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      roles: ['EMPLOYEE', 'HOD'],
+      assignAsDeptHod: true,
+    });
+    seedUser(harness, {
       id: 'fin-a',
       token: 'tok-fin-a',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
       roles: ['EMPLOYEE', 'CFO_OFFICE'],
     });
     seedUser(harness, {
       id: 'admin-a',
       token: 'tok-admin-a',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
       roles: ['EMPLOYEE', 'ADMIN'],
     });
 
@@ -501,18 +517,24 @@ describe('server API integration', () => {
     expect(empBoot.status).toBe(200);
     expect(empBoot.data.auditLogs).toEqual([]);
     const selfSeenByEmp = empBoot.data.users.find((u) => u.id === 'emp-a')!;
-    const peerSeenByEmp = empBoot.data.users.find((u) => u.id === 'emp-b')!;
     expect(selfSeenByEmp.bankAccountNo).toBe('501234567890');
-    expect(peerSeenByEmp.bankAccountNo).toBe('********6666');
-    expect(peerSeenByEmp.icOrStaffNo).toBe('****9876');
+    // Peer employee without shared claim/route is not sent at all
+    expect(empBoot.data.users.find((u) => u.id === 'emp-b')).toBeUndefined();
+
+    const hodBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-hod-a',
+    });
+    expect(hodBoot.status).toBe(200);
+    expect(hodBoot.data.auditLogs).toEqual([]);
+    const teamPeerSeenByHod = hodBoot.data.users.find((u) => u.id === 'emp-b')!;
+    expect(teamPeerSeenByHod.bankAccountNo).toBe('********6666');
+    expect(teamPeerSeenByHod.icOrStaffNo).toBe('****9876');
 
     const finBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
       token: 'tok-fin-a',
     });
     expect(finBoot.status).toBe(200);
     expect(finBoot.data.auditLogs).toEqual([]);
-    expect(finBoot.data.users.find((u) => u.id === 'emp-b')!.bankAccountNo).toBe('888877776666');
-    expect(finBoot.data.users.find((u) => u.id === 'emp-b')!.icOrStaffNo).toBe('920202-02-9876');
 
     const adminBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
       token: 'tok-admin-a',
@@ -520,6 +542,7 @@ describe('server API integration', () => {
     expect(adminBoot.status).toBe(200);
     expect(adminBoot.data.auditLogs.length).toBeGreaterThanOrEqual(1);
     expect(adminBoot.data.users.find((u) => u.id === 'emp-b')!.bankAccountNo).toBe('888877776666');
+    expect(adminBoot.data.users.find((u) => u.id === 'emp-b')!.icOrStaffNo).toBe('920202-02-9876');
   });
 
   it('allocates unique sequential CLM-YYYY-#### numbers under concurrent submissions', async () => {
@@ -1757,6 +1780,326 @@ describe('server API integration', () => {
       ok: true,
       modelUsed: 'gemini-flash-latest',
     });
+  });
+
+  it('enforces role-based user bootstrap scoping, user management safety rules, GET /api/users/:id, history, and signup notifications', async () => {
+    const harness = await createTestHarness();
+
+    // Seed multi-company & multi-department users
+    seedUser(harness, {
+      id: 'u-admin',
+      token: 'tok-u-admin',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      roles: ['EMPLOYEE', 'ADMIN'],
+    });
+    seedUser(harness, {
+      id: 'u-cfo',
+      token: 'tok-u-cfo',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      roles: ['EMPLOYEE', 'GROUP_CFO'],
+    });
+    seedUser(harness, {
+      id: 'u-fin',
+      token: 'tok-u-fin',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      roles: ['EMPLOYEE', 'CFO_OFFICE'],
+    });
+    seedUser(harness, {
+      id: 'u-head-iwc',
+      token: 'tok-u-head-iwc',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-admin',
+      roles: ['EMPLOYEE', 'COMPANY_HEAD'],
+    });
+    seedUser(harness, {
+      id: 'u-hod-audit',
+      token: 'tok-u-hod-audit',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      roles: ['EMPLOYEE', 'HOD'],
+      assignAsDeptHod: true,
+    });
+    seedUser(harness, {
+      id: 'u-emp-audit-active',
+      token: 'tok-u-emp-audit',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      roles: ['EMPLOYEE'],
+      bankAccountNo: '555511112222',
+      icOrStaffNo: '900101-10-4321',
+    });
+    seedUser(harness, {
+      id: 'u-emp-audit-deactivated',
+      token: 'tok-u-emp-audit-deact',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      roles: ['EMPLOYEE'],
+      status: 'DEACTIVATED',
+    });
+    seedUser(harness, {
+      id: 'u-emp-tax',
+      token: 'tok-u-emp-tax',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-tax',
+      roles: ['EMPLOYEE'],
+    });
+    seedUser(harness, {
+      id: 'u-emp-was',
+      token: 'tok-u-emp-was',
+      companyId: 'comp-was',
+      departmentId: 'dept-was-acc',
+      roles: ['EMPLOYEE'],
+    });
+
+    // 1. Staff (EMPLOYEE) bootstrap does NOT include peer users or other companies' users;
+    // approvers included for own route preview are limited records with stripped PII.
+    const empBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-u-emp-audit',
+    });
+    expect(empBoot.status).toBe(200);
+    const empIds = empBoot.data.users.map((u) => u.id);
+    expect(empIds).toContain('u-emp-audit-active');
+    expect(empIds).not.toContain('u-emp-audit-deactivated');
+    expect(empIds).not.toContain('u-emp-tax');
+    expect(empIds).not.toContain('u-emp-was');
+    expect(empIds).not.toContain('u-admin');
+    const hodPreview = empBoot.data.users.find((u) => u.id === 'u-hod-audit')!;
+    expect(hodPreview.limited).toBe(true);
+    expect(hodPreview.email).toBe('');
+    expect(hodPreview.bankAccountNo).toBe('');
+
+    // 2. HOD bootstrap includes active & deactivated users in their department (masked),
+    // excludes other departments and other companies.
+    const hodBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-u-hod-audit',
+    });
+    expect(hodBoot.status).toBe(200);
+    const hodIds = hodBoot.data.users.map((u) => u.id);
+    expect(hodIds).toContain('u-emp-audit-active');
+    expect(hodIds).toContain('u-emp-audit-deactivated');
+    expect(hodIds).not.toContain('u-emp-tax');
+    expect(hodIds).not.toContain('u-emp-was');
+    const activeMember = hodBoot.data.users.find((u) => u.id === 'u-emp-audit-active')!;
+    expect(activeMember.limited).toBeUndefined();
+    expect(activeMember.icOrStaffNo).toBe('****4321');
+    expect(activeMember.bankAccountNo).toBe('********2222');
+
+    // 3. COMPANY_HEAD bootstrap includes their whole company's active + deactivated users (masked),
+    // not other companies.
+    const headBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-u-head-iwc',
+    });
+    expect(headBoot.status).toBe(200);
+    const headIds = headBoot.data.users.map((u) => u.id);
+    expect(headIds).toContain('u-emp-audit-active');
+    expect(headIds).toContain('u-emp-audit-deactivated');
+    expect(headIds).toContain('u-emp-tax');
+    expect(headIds).not.toContain('u-emp-was');
+    expect(headBoot.data.users.find((u) => u.id === 'u-emp-audit-active')!.bankAccountNo).toBe(
+      '********2222',
+    );
+
+    // 4. Pending sign-up notifies BOTH ADMIN and GROUP_CFO.
+    harness.authAdmin.registerToken('tok-new-signup', {
+      uid: 'u-new-signup',
+      email: 'new.staff@wanggroup.my',
+      emailVerified: true,
+    });
+    const signupRes = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
+      method: 'POST',
+      token: 'tok-new-signup',
+      body: {
+        fullName: 'New Recruit',
+        icOrStaffNo: 'IWC-9001',
+        mobile: '012-7778899',
+        companyId: 'comp-iwc',
+        departmentId: 'dept-iwc-tax',
+        bankName: 'CIMB',
+        bankAccountHolder: 'New Recruit',
+        bankAccountNo: '7012345678',
+      },
+    });
+    expect(signupRes.status).toBe(201);
+
+    const adminNotifs = await harness.repo.getNotificationsForUser('u-admin');
+    const cfoNotifs = await harness.repo.getNotificationsForUser('u-cfo');
+    expect(adminNotifs.some((n) => n.entityType === 'USER' && n.entityId === 'u-new-signup')).toBe(
+      true,
+    );
+    expect(cfoNotifs.some((n) => n.entityType === 'USER' && n.entityId === 'u-new-signup')).toBe(
+      true,
+    );
+
+    // 5. GROUP_CFO bootstrap includes all users across all companies & statuses (including pending + comp-was),
+    // and GROUP_CFO can approve sign-ups (with company/dept/role overrides) and update users.
+    const cfoBoot = await apiJson<PortalDatabase>(harness.baseUrl, '/api/bootstrap', {
+      token: 'tok-u-cfo',
+    });
+    expect(cfoBoot.status).toBe(200);
+    expect(cfoBoot.data.users.some((u) => u.id === 'u-emp-was')).toBe(true);
+    expect(cfoBoot.data.users.some((u) => u.id === 'u-new-signup')).toBe(true);
+
+    const cfoApproveSignup = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/admin/signups/u-new-signup',
+      {
+        method: 'POST',
+        token: 'tok-u-cfo',
+        body: {
+          approve: true,
+          companyId: 'comp-was',
+          departmentId: 'dept-was-acc',
+          roles: ['EMPLOYEE', 'HOD'],
+          assignAsDeptHod: true,
+        },
+      },
+    );
+    expect(cfoApproveSignup.status).toBe(200);
+    expect(cfoApproveSignup.data.user.status).toBe('ACTIVE');
+    expect(cfoApproveSignup.data.user.companyId).toBe('comp-was');
+    expect(cfoApproveSignup.data.user.departmentId).toBe('dept-was-acc');
+    expect(cfoApproveSignup.data.user.roles).toContain('HOD');
+
+    // 6. GROUP_CFO CANNOT add or remove ADMIN role -> 403; CANNOT change own status/role -> 403
+    const cfoGrantAdmin = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-emp-was',
+      {
+        method: 'PATCH',
+        token: 'tok-u-cfo',
+        body: {
+          companyId: 'comp-was',
+          departmentId: 'dept-was-acc',
+          roles: ['EMPLOYEE', 'ADMIN'],
+          status: 'ACTIVE',
+        },
+      },
+    );
+    expect(cfoGrantAdmin.status).toBe(403);
+
+    const cfoSelfEdit = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-cfo',
+      {
+        method: 'PATCH',
+        token: 'tok-u-cfo',
+        body: {
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-admin',
+          roles: ['EMPLOYEE'],
+          status: 'ACTIVE',
+        },
+      },
+    );
+    expect(cfoSelfEdit.status).toBe(403);
+    expect(cfoSelfEdit.data.error).toBe('You cannot change your own access.');
+
+    const adminSelfDeactivate = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-admin',
+      {
+        method: 'PATCH',
+        token: 'tok-u-admin',
+        body: {
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-admin',
+          roles: ['EMPLOYEE', 'ADMIN'],
+          status: 'DEACTIVATED',
+        },
+      },
+    );
+    expect(adminSelfDeactivate.status).toBe(403);
+    expect(adminSelfDeactivate.data.error).toBe('You cannot change your own access.');
+
+    // 7. Neither ADMIN nor GROUP_CFO can deactivate or remove role from last active ADMIN or GROUP_CFO -> 409
+    const cfoDeactivateLastAdmin = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-admin',
+      {
+        method: 'PATCH',
+        token: 'tok-u-cfo',
+        body: {
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-admin',
+          roles: ['EMPLOYEE', 'ADMIN'],
+          status: 'DEACTIVATED',
+        },
+      },
+    );
+    expect(cfoDeactivateLastAdmin.status).toBe(409);
+
+    const adminRemoveLastCfo = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-cfo',
+      {
+        method: 'PATCH',
+        token: 'tok-u-admin',
+        body: {
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-admin',
+          roles: ['EMPLOYEE'],
+          status: 'ACTIVE',
+        },
+      },
+    );
+    expect(adminRemoveLastCfo.status).toBe(409);
+
+    // 8. GET /api/users/:id returns 404 outside caller's scope and 200 inside scope;
+    // GET /api/users/:id/history returns 200 for ADMIN/GROUP_CFO and 403 otherwise.
+    const empPeekOther = await apiJson(harness.baseUrl, '/api/users/u-emp-was', {
+      token: 'tok-u-emp-audit',
+    });
+    expect(empPeekOther.status).toBe(404);
+
+    const hodPeekSelf = await apiJson(harness.baseUrl, '/api/users/u-hod-audit', {
+      token: 'tok-u-hod-audit',
+    });
+    expect(hodPeekSelf.status).toBe(200);
+
+    const hodPeekTax = await apiJson(harness.baseUrl, '/api/users/u-emp-tax', {
+      token: 'tok-u-hod-audit',
+    });
+    expect(hodPeekTax.status).toBe(404);
+
+    const hodPeekAuditMember = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/users/u-emp-audit-active',
+      { token: 'tok-u-hod-audit' },
+    );
+    expect(hodPeekAuditMember.status).toBe(200);
+    expect(hodPeekAuditMember.data.user.bankAccountNo).toBe('********2222');
+
+    const headPeekTax = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/users/u-emp-tax',
+      { token: 'tok-u-head-iwc' },
+    );
+    expect(headPeekTax.status).toBe(200);
+
+    const cfoPeekWas = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/users/u-emp-was',
+      { token: 'tok-u-cfo' },
+    );
+    expect(cfoPeekWas.status).toBe(200);
+
+    const cfoHistory = await apiJson<{ logs: Array<{ action: string }> }>(
+      harness.baseUrl,
+      '/api/users/u-new-signup/history',
+      { token: 'tok-u-cfo' },
+    );
+    expect(cfoHistory.status).toBe(200);
+    expect(cfoHistory.data.logs.some((l) => l.action === 'SIGNUP_APPROVED')).toBe(true);
+
+    const hodHistoryDenied = await apiJson(
+      harness.baseUrl,
+      '/api/users/u-emp-audit-active/history',
+      { token: 'tok-u-hod-audit' },
+    );
+    expect(hodHistoryDenied.status).toBe(403);
   });
 });
 

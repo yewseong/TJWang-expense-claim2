@@ -190,7 +190,14 @@ export function ClaimDetailView({
             </div>
             <div className="mt-1.5 text-[17px] font-medium text-label break-words">{claim.title}</div>
             <div className="mt-0.5 text-[13px] text-label-secondary break-words">
-              {employee?.fullName} (<span className="font-mono">{employee?.icOrStaffNo}</span>) · {company?.name} · {dept?.name} · Submitted{' '}
+              {employee?.fullName}
+              {!employee?.limited && employee?.icOrStaffNo ? (
+                <>
+                  {' '}
+                  (<span className="font-mono">{employee.icOrStaffNo}</span>)
+                </>
+              ) : null}{' '}
+              · {company?.name} · {dept?.name} · Submitted{' '}
               <span className="tabular-nums">{formatDateDMY(claim.submittedAt || claim.createdAt)}</span>
             </div>
           </div>

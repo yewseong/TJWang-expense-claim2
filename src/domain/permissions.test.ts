@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { ApprovalStepSnapshot, Claim, ClaimStatus, Role, User } from '../types';
-import { canActOnClaim, canWithdrawClaim, filterVisibleClaims } from './permissions';
+import type { ApprovalStepSnapshot, Claim, ClaimStatus, Department, Role, User } from '../types';
+import {
+  canActOnClaim,
+  canManageUsers,
+  canViewTeam,
+  canWithdrawClaim,
+  filterVisibleClaims,
+  isInUserTeam,
+} from './permissions';
 
 function makeUser(overrides: Partial<User> & { id: string; roles: Role[] }): User {
   return {
@@ -333,5 +340,82 @@ describe('permissions', () => {
 
     expect(canActOnClaim(cfoOffice, cfoClaimAtFinal)).toBe(true);
     expect(canActOnClaim(cfoOffice2, cfoClaimAtFinal)).toBe(false);
+  });
+
+  it('evaluates canManageUsers, canViewTeam, and isInUserTeam cleanly across roles', () => {
+    const departments: Department[] = [
+      { id: 'dept-audit', companyId: 'comp-iwc', name: 'Audit', hodUserId: 'user-hod-iwc-audit' },
+      { id: 'dept-tax', companyId: 'comp-iwc', name: 'Tax', hodUserId: 'user-hod-iwc-tax' },
+      { id: 'dept-was-audit', companyId: 'comp-was', name: 'Audit', hodUserId: 'user-hod-was' },
+    ];
+    const empDeactivated = makeUser({
+      id: 'user-emp-iwc-audit-deactivated',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-audit',
+      roles: ['EMPLOYEE'],
+      status: 'DEACTIVATED',
+    });
+    const empPending = makeUser({
+      id: 'user-emp-pending',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-audit',
+      roles: ['EMPLOYEE'],
+      status: 'PENDING_APPROVAL',
+    });
+    const empWas = makeUser({
+      id: 'user-emp-was',
+      companyId: 'comp-was',
+      departmentId: 'dept-was-audit',
+      roles: ['EMPLOYEE'],
+    });
+    const dualHodAndHead = makeUser({
+      id: 'user-dual-head',
+      companyId: 'comp-was',
+      departmentId: 'dept-was-audit',
+      roles: ['EMPLOYEE', 'HOD', 'COMPANY_HEAD'],
+    });
+    const deptsWithDual: Department[] = [
+      ...departments,
+      { id: 'dept-audit', companyId: 'comp-iwc', name: 'Audit', hodUserId: 'user-hod-iwc-audit' },
+    ];
+    // Make dualHodAndHead HOD of dept-audit as well to verify union of HOD + COMPANY_HEAD
+    deptsWithDual[0] = { id: 'dept-audit', companyId: 'comp-iwc', name: 'Audit', hodUserId: dualHodAndHead.id };
+
+    expect(canManageUsers(adminOnly)).toBe(true);
+    expect(canManageUsers(groupCfo)).toBe(true);
+    expect(canManageUsers(cfoOffice)).toBe(false);
+    expect(canManageUsers(headIwc)).toBe(false);
+    expect(canManageUsers(hodIwcAudit)).toBe(false);
+    expect(canManageUsers(empIwcAudit)).toBe(false);
+
+    expect(canViewTeam(adminOnly)).toBe(false);
+    expect(canViewTeam(groupCfo)).toBe(false);
+    expect(canViewTeam(cfoOffice)).toBe(false);
+    expect(canViewTeam(empIwcAudit)).toBe(false);
+    expect(canViewTeam(hodIwcAudit)).toBe(true);
+    expect(canViewTeam(headIwc)).toBe(true);
+
+    // Self is never listed as a team member
+    expect(isInUserTeam(hodIwcAudit, hodIwcAudit, departments)).toBe(false);
+    expect(isInUserTeam(headIwc, headIwc, departments)).toBe(false);
+
+    // HOD sees active and deactivated members of departments where hodUserId === actor.id
+    expect(isInUserTeam(hodIwcAudit, empIwcAudit, departments)).toBe(true);
+    expect(isInUserTeam(hodIwcAudit, empDeactivated, departments)).toBe(true);
+    expect(isInUserTeam(hodIwcAudit, empPending, departments)).toBe(false);
+    expect(isInUserTeam(hodIwcAudit, empIwcTax, departments)).toBe(false);
+    expect(isInUserTeam(hodIwcAudit, empWas, departments)).toBe(false);
+
+    // COMPANY_HEAD sees active/deactivated members of their company, not other companies
+    expect(isInUserTeam(headIwc, empIwcAudit, departments)).toBe(true);
+    expect(isInUserTeam(headIwc, empIwcTax, departments)).toBe(true);
+    expect(isInUserTeam(headIwc, empDeactivated, departments)).toBe(true);
+    expect(isInUserTeam(headIwc, empPending, departments)).toBe(false);
+    expect(isInUserTeam(headIwc, empWas, departments)).toBe(false);
+
+    // Dual HOD + COMPANY_HEAD sees union of both
+    expect(isInUserTeam(dualHodAndHead, empIwcAudit, deptsWithDual)).toBe(true);
+    expect(isInUserTeam(dualHodAndHead, empWas, deptsWithDual)).toBe(true);
+    expect(isInUserTeam(dualHodAndHead, empIwcTax, deptsWithDual)).toBe(false);
   });
 });

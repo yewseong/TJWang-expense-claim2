@@ -14,8 +14,10 @@ import {
   canAccessAdmin,
   canAccessGroupCfoQueue,
   canActOnClaim,
+  canManageUsers,
   canViewClaim,
   canViewPV,
+  canViewTeam,
   filterVisibleClaims,
   hasRole,
 } from './domain/permissions';
@@ -29,6 +31,7 @@ import { FinanceCheckView } from './components/FinanceCheckView';
 import { GroupCFOView } from './components/GroupCFOView';
 import { PaymentVoucherView } from './components/PaymentVoucherView';
 import { ReportsView } from './components/ReportsView';
+import { UserManagementView } from './components/UserManagementView';
 import { AdminView } from './components/AdminView';
 import { ProfileBankView } from './components/ProfileBankView';
 
@@ -69,6 +72,9 @@ export default function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [overlay, setOverlay] = useState<OverlayView>(null);
+  const [claimListSeed, setClaimListSeed] = useState<
+    { key: number; tab: 'mine' | 'scope' | 'pvs'; search: string } | undefined
+  >(undefined);
   const landedUidRef = useRef<string | null>(null);
 
   const clientMissingVars = firebaseInitDone ? getMissingClientFirebaseVars() : [];
@@ -244,6 +250,7 @@ export default function App() {
 
   const handleNavigate = (section: NavSection) => {
     setOverlay(null);
+    setClaimListSeed(undefined);
     setActiveSection(section);
   };
 
@@ -279,7 +286,7 @@ export default function App() {
           (c) => c.status === 'PENDING_CFO' && canActOnClaim(currentUser, c),
         ).length
       : 0;
-    const pendingSignups = canAccessAdmin(currentUser)
+    const pendingSignups = canManageUsers(currentUser)
       ? snapshot.users.filter((u) => u.status === 'PENDING_APPROVAL').length
       : 0;
 
@@ -380,8 +387,8 @@ export default function App() {
     } else if (notif.entityType === 'PV' && notif.entityId) {
       openPV(notif.entityId);
     } else if (notif.entityType === 'USER') {
-      if (canAccessAdmin(currentUser)) {
-        handleNavigate('admin');
+      if (canManageUsers(currentUser)) {
+        handleNavigate('users');
       } else if (hasRole(currentUser, 'CFO_OFFICE')) {
         handleNavigate('finance_office');
       }
@@ -472,6 +479,9 @@ export default function App() {
             snapshot={snapshot}
             visibleClaims={visibleClaims}
             mode="all_visible"
+            initialFilterKey={claimListSeed?.key}
+            initialScopeTab={claimListSeed?.tab}
+            initialSearch={claimListSeed?.search}
             onOpenClaim={openClaim}
             onEditClaim={openEditClaim}
             onNewClaim={() => handleNavigate('new_claim')}
@@ -535,6 +545,31 @@ export default function App() {
             snapshot={snapshot}
             onOpenClaim={openClaim}
             onOpenPV={openPV}
+          />
+        );
+
+      case 'users':
+        if (!canManageUsers(currentUser) && !canViewTeam(currentUser)) {
+          return (
+            <div className="apple-card p-8 text-[15px] text-label-secondary">
+              User directory access is restricted to your role scope.
+            </div>
+          );
+        }
+        return (
+          <UserManagementView
+            currentUser={currentUser}
+            snapshot={snapshot}
+            onDataChanged={refreshData}
+            onViewMemberClaims={(member) => {
+              setOverlay(null);
+              setClaimListSeed({
+                key: Date.now(),
+                tab: 'scope',
+                search: member.fullName,
+              });
+              setActiveSection('my_claims');
+            }}
           />
         );
 

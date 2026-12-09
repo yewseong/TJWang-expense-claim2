@@ -70,6 +70,7 @@ export interface User {
   bankDetailsStatus: BankDetailsStatus;
   pendingBankDetails?: PendingBankDetails | null;
   createdAt: string;
+  limited?: boolean;
 }
 
 export interface Category {

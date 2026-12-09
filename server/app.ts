@@ -38,6 +38,8 @@ import {
   approveClaimStepServer,
   cancelPVAndOptionallyReplaceServer,
   getBootstrapForUser,
+  getUserAuditHistoryServer,
+  getUserByIdForActorServer,
   HttpError,
   previewPurgeDemoDataServer,
   purgeDemoDataServer,
@@ -884,17 +886,59 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
     }),
   );
 
-  // Admin endpoints
+  // User management & scoped user inspection endpoints
+  router.get(
+    '/users/:id',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const user = await getUserByIdForActorServer(
+        deps.repo,
+        req.actor!,
+        req.params.id,
+      );
+      res.json({ user });
+    }),
+  );
+
+  router.get(
+    '/users/:id/history',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const logs = await getUserAuditHistoryServer(
+        deps.repo,
+        req.actor!,
+        req.params.id,
+      );
+      res.json({ logs });
+    }),
+  );
+
+  // Admin & User Management endpoints
   router.post(
     '/admin/signups/:id',
     requireActiveUser,
     asyncHandler(async (req, res) => {
+      const body = req.body || {};
+      const hasOverrides =
+        body.companyId !== undefined ||
+        body.departmentId !== undefined ||
+        Array.isArray(body.roles) ||
+        body.assignAsDeptHod !== undefined;
       const user = await adminApproveOrRejectSignupServer(
         deps.repo,
         deps.authAdmin,
         req.actor!,
         req.params.id,
-        Boolean(req.body?.approve),
+        Boolean(body.approve),
+        hasOverrides
+          ? {
+              companyId: typeof body.companyId === 'string' ? body.companyId : undefined,
+              departmentId: typeof body.departmentId === 'string' ? body.departmentId : undefined,
+              roles: Array.isArray(body.roles) ? body.roles : undefined,
+              assignAsDeptHod:
+                typeof body.assignAsDeptHod === 'boolean' ? body.assignAsDeptHod : undefined,
+            }
+          : undefined,
       );
       res.json({ user });
     }),

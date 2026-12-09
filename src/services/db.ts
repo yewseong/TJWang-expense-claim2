@@ -2,6 +2,7 @@ import type {
   AIExtractedData,
   AppSettings,
   Attachment,
+  AuditLogEntry,
   Category,
   CategoryGLMapping,
   Claim,
@@ -330,15 +331,36 @@ export async function verifyBankDetails(userId: string, approve: boolean): Promi
   return res.user;
 }
 
+export async function getUserById(userId: string): Promise<User> {
+  const res = await apiFetch<{ user: User }>(`/api/users/${encodeURIComponent(userId)}`, {
+    isMutation: false,
+  });
+  return res.user;
+}
+
+export async function getUserHistory(userId: string): Promise<AuditLogEntry[]> {
+  const res = await apiFetch<{ logs: AuditLogEntry[] }>(
+    `/api/users/${encodeURIComponent(userId)}/history`,
+    { isMutation: false },
+  );
+  return res.logs;
+}
+
 export async function adminApproveOrRejectSignup(
   userId: string,
   approve: boolean,
+  overrides?: {
+    companyId?: string;
+    departmentId?: string;
+    roles?: Role[];
+    assignAsDeptHod?: boolean;
+  },
 ): Promise<User> {
   const res = await apiFetch<{ user: User }>(
     `/api/admin/signups/${encodeURIComponent(userId)}`,
     {
       method: 'POST',
-      body: JSON.stringify({ approve }),
+      body: JSON.stringify({ approve, ...(overrides || {}) }),
     },
   );
   return res.user;

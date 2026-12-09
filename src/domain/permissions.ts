@@ -1,4 +1,4 @@
-import type { Claim, PaymentVoucher, User } from '../types/index.ts';
+import type { Claim, Department, PaymentVoucher, User } from '../types/index.ts';
 import { getCurrentActiveStep } from './routing.ts';
 
 export type ReportScope =
@@ -181,6 +181,35 @@ export function canVerifyBankDetails(user: User | null): boolean {
 
 export function canAccessAdmin(user: User | null): boolean {
   return hasRole(user, 'ADMIN');
+}
+
+export function canManageUsers(actor: User | null): boolean {
+  if (!actor) return false;
+  return hasRole(actor, 'ADMIN') || hasRole(actor, 'GROUP_CFO');
+}
+
+export function canViewTeam(actor: User | null): boolean {
+  if (!actor || canManageUsers(actor)) return false;
+  return hasRole(actor, 'HOD') || hasRole(actor, 'COMPANY_HEAD');
+}
+
+export function isInUserTeam(
+  actor: User | null,
+  target: User,
+  departments: Department[],
+): boolean {
+  if (!actor || !target) return false;
+  if (target.id === actor.id) return false;
+  if (target.status !== 'ACTIVE' && target.status !== 'DEACTIVATED') return false;
+
+  const inHodTeam =
+    hasRole(actor, 'HOD') &&
+    departments.some((d) => d.id === target.departmentId && d.hodUserId === actor.id);
+
+  const inCompanyHeadTeam =
+    hasRole(actor, 'COMPANY_HEAD') && target.companyId === actor.companyId;
+
+  return inHodTeam || inCompanyHeadTeam;
 }
 
 export function canAccessGroupCfoQueue(user: User | null, claims: Claim[] = []): boolean {

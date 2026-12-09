@@ -17,12 +17,15 @@ import {
   ClipboardCheck,
   Mail,
   RefreshCw,
+  Users,
 } from 'lucide-react';
 import type { AppNotification, Company, User } from '../types';
 import { formatDateTimeDMY } from '../domain/formatters';
 import {
   canAccessAdmin,
   canAccessGroupCfoQueue,
+  canManageUsers,
+  canViewTeam,
   hasRole,
 } from '../domain/permissions';
 import type { Claim } from '../types';
@@ -36,6 +39,7 @@ export type NavSection =
   | 'finance_office'
   | 'group_cfo'
   | 'reports'
+  | 'users'
   | 'admin'
   | 'profile';
 
@@ -85,6 +89,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   finance_office: 'CFO Office',
   group_cfo: 'Group CFO',
   reports: 'Reports',
+  users: 'Users',
   admin: 'Admin Settings',
   profile: 'Profile & Bank',
 };
@@ -153,13 +158,29 @@ export function AppShell({
 
   navItems.push({ id: 'reports', label: 'Reports', shortLabel: 'Reports', icon: BarChart3 });
 
+  if (canManageUsers(currentUser)) {
+    navItems.push({
+      id: 'users',
+      label: 'Users',
+      shortLabel: 'Users',
+      icon: Users,
+      badge: counts.pendingSignups,
+    });
+  } else if (canViewTeam(currentUser)) {
+    navItems.push({
+      id: 'users',
+      label: 'My Team',
+      shortLabel: 'My Team',
+      icon: Users,
+    });
+  }
+
   if (canAccessAdmin(currentUser)) {
     navItems.push({
       id: 'admin',
       label: 'Admin Settings',
       shortLabel: 'Admin',
       icon: Settings,
-      badge: counts.pendingSignups,
     });
   }
 
@@ -365,7 +386,11 @@ export function AppShell({
           {/* Center slot on phones: current page title */}
           <div className="md:hidden min-w-0 flex-1 text-center px-1">
             <span className="text-[15px] font-semibold text-label truncate block">
-              {SECTION_TITLES[activeSection] || 'TJ Wang'}
+              {activeSection === 'users'
+                ? canManageUsers(currentUser)
+                  ? 'Users'
+                  : 'My Team'
+                : SECTION_TITLES[activeSection] || 'TJ Wang'}
             </span>
           </div>
 

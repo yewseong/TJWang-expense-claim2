@@ -12,12 +12,15 @@ import {
   canEditClaim,
   canEditGLCoding,
   canManageGL,
+  canManageUsers,
   canRecordPayment,
   canVerifyBankDetails,
+  canViewTeam,
   canWithdrawClaim,
   filterVisibleClaims,
   filterVisiblePVs,
   hasRole,
+  isInUserTeam,
 } from '../src/domain/permissions.ts';
 import {
   advanceRouteOnApprove,
@@ -29,6 +32,7 @@ import {
 import type {
   AmountDecision,
   AppSettings,
+  AuditLogEntry,
   Category,
   Claim,
   ClaimLine,
@@ -104,6 +108,28 @@ export function maskPvPiiForViewer(pv: PaymentVoucher, viewer: User): PaymentVou
   };
 }
 
+export function makeLimitedUser(target: User, keepPendingBankDetails = false): User {
+  return {
+    id: target.id,
+    email: '',
+    fullName: target.fullName,
+    icOrStaffNo: '',
+    mobile: '',
+    companyId: target.companyId,
+    departmentId: target.departmentId,
+    roles: [...target.roles],
+    status: target.status,
+    emailVerified: target.emailVerified,
+    bankName: '',
+    bankAccountHolder: '',
+    bankAccountNo: '',
+    bankDetailsStatus: target.bankDetailsStatus,
+    pendingBankDetails: keepPendingBankDetails ? (target.pendingBankDetails ?? null) : null,
+    createdAt: target.createdAt,
+    limited: true,
+  };
+}
+
 export async function getBootstrapForUser(
   repo: ClaimsRepository,
   actor: User,
@@ -134,15 +160,106 @@ export async function getBootstrapForUser(
     canAccessAdmin(actor) ? repo.getAllAuditLogs() : Promise.resolve([]),
   ]);
 
-  const isAdmin = canAccessAdmin(actor);
   const visibleClaims = filterVisibleClaims(actor, allClaims);
   const visiblePVs = filterVisiblePVs(actor, allPVs).map((pv) => maskPvPiiForViewer(pv, actor));
 
-  // Admin sees all users (including pending signups); non-admin sees active/deactivated directory
-  // (plus self) with bankAccountNo and icOrStaffNo masked unless CFO_OFFICE / GROUP_CFO / ADMIN.
-  const scopedUsers = allUsers
-    .filter((u) => isAdmin || u.status === 'ACTIVE' || u.id === actor.id)
-    .map((u) => maskUserPiiForViewer(u, actor));
+  let scopedUsers: User[];
+  if (canManageUsers(actor)) {
+    scopedUsers = allUsers.map((u) => maskUserPiiForViewer(u, actor));
+  } else {
+    const fullIds = new Set<string>([actor.id]);
+    if (canViewTeam(actor)) {
+      for (const u of allUsers) {
+        if (isInUserTeam(actor, u, departments)) {
+          fullIds.add(u.id);
+        }
+      }
+    }
+
+    const limitedIds = new Set<string>();
+    const addId = (id?: string | null) => {
+      if (id && !fullIds.has(id)) {
+        limitedIds.add(id);
+      }
+    };
+
+    // 1. People referenced in visible claims
+    for (const c of visibleClaims) {
+      addId(c.employeeId);
+      for (const s of c.routeSnapshot) {
+        addId(s.assignedUserId);
+        addId(s.actedByUserId);
+      }
+      for (const h of c.approvalHistory) {
+        addId(h.userId);
+      }
+      for (const line of c.lines) {
+        for (const d of line.amountDecisions ?? []) {
+          addId(d.userId);
+        }
+      }
+    }
+
+    // 2. People referenced in visible PVs
+    for (const pv of visiblePVs) {
+      addId(pv.employeeId);
+      addId(pv.preparedBy?.userId);
+      addId(pv.checkedBy?.userId);
+      addId(pv.approvedBy?.userId);
+      addId(pv.receivedBy?.userId);
+      addId(pv.cancelledByUserId);
+    }
+
+    // 3. People referenced in visible audit logs
+    for (const log of allAuditLogs) {
+      addId(log.userId);
+      if (log.entityType === 'USER') {
+        addId(log.entityId);
+      }
+    }
+
+    // 4. People needed for the viewer's own approval-route preview
+    const actorDept = departments.find((d) => d.id === actor.departmentId);
+    addId(actorDept?.hodUserId);
+    addId(settings.alternateFinalApproverId);
+    for (const u of allUsers) {
+      if (u.status !== 'ACTIVE') continue;
+      if (
+        u.companyId === actor.companyId &&
+        u.departmentId === actor.departmentId &&
+        u.roles.includes('HOD')
+      ) {
+        addId(u.id);
+      }
+      if (u.companyId === actor.companyId && u.roles.includes('COMPANY_HEAD')) {
+        addId(u.id);
+      }
+      if (u.roles.includes('GROUP_CFO') || u.roles.includes('CFO_OFFICE')) {
+        addId(u.id);
+      }
+    }
+
+    // 5. CFO_OFFICE bank-verification queue
+    const isCfoOffice = hasRole(actor, 'CFO_OFFICE');
+    if (isCfoOffice) {
+      for (const u of allUsers) {
+        if (u.bankDetailsStatus === 'PENDING_VERIFICATION') {
+          addId(u.id);
+        }
+      }
+    }
+
+    scopedUsers = [];
+    for (const u of allUsers) {
+      if (fullIds.has(u.id)) {
+        scopedUsers.push(maskUserPiiForViewer(u, actor));
+      } else if (limitedIds.has(u.id)) {
+        scopedUsers.push(
+          makeLimitedUser(u, isCfoOffice && u.bankDetailsStatus === 'PENDING_VERIFICATION'),
+        );
+      }
+    }
+  }
 
   return {
     version: 2,
@@ -368,13 +485,15 @@ export async function registerStaffSignup(
     const finalUser = await tryPromoteBootstrapAdminInTx(tx, newUser, bootstrapEmail);
 
     if (finalUser.status === 'PENDING_APPROVAL') {
-      const admins = allUsers.filter((u) => u.status === 'ACTIVE' && u.roles.includes('ADMIN'));
-      for (const admin of admins) {
+      const userManagers = allUsers.filter(
+        (u) => u.status === 'ACTIVE' && (u.roles.includes('ADMIN') || u.roles.includes('GROUP_CFO')),
+      );
+      for (const mgr of userManagers) {
         tx.addNotification({
-          userId: admin.id,
+          userId: mgr.id,
           title: `New sign-up awaiting approval: ${newUser.fullName}`,
-          message: `${newUser.fullName} (${newUser.email}) registered. Approve in Admin Settings once their email is verified.`,
-          emailPreviewNote: `Email would be sent to ${admin.email}`,
+          message: `${newUser.fullName} (${newUser.email}) registered. Approve in Users once their email is verified.`,
+          emailPreviewNote: `Email would be sent to ${mgr.email}`,
           entityType: 'USER',
           entityId: newUser.id,
         });
@@ -1687,28 +1806,117 @@ export async function verifyBankDetailsServer(
   });
 }
 
+export async function getUserByIdForActorServer(
+  repo: ClaimsRepository,
+  actor: User,
+  targetUserId: string,
+): Promise<User> {
+  const target = await repo.getUserById(targetUserId);
+  if (!target) {
+    throw new HttpError(404, 'User not found.');
+  }
+  if (canManageUsers(actor) || target.id === actor.id) {
+    return maskUserPiiForViewer(target, actor);
+  }
+  if (canViewTeam(actor)) {
+    const departments = await repo.getAllDepartments();
+    if (isInUserTeam(actor, target, departments)) {
+      return maskUserPiiForViewer(target, actor);
+    }
+  }
+  throw new HttpError(404, 'User not found.');
+}
+
+export async function getUserAuditHistoryServer(
+  repo: ClaimsRepository,
+  actor: User,
+  targetUserId: string,
+): Promise<AuditLogEntry[]> {
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+  const allLogs = await repo.getAllAuditLogs();
+  return allLogs
+    .filter((l) => l.entityType === 'USER' && l.entityId === targetUserId)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+const VALID_ROLES: readonly Role[] = [
+  'EMPLOYEE',
+  'HOD',
+  'COMPANY_HEAD',
+  'CFO_OFFICE',
+  'GROUP_CFO',
+  'ADMIN',
+];
+
+function normalizeValidatedRoles(input: unknown, fallback: Role[]): Role[] {
+  if (!Array.isArray(input) || input.length === 0) {
+    return fallback;
+  }
+  const unique = Array.from(new Set(input.map((r) => String(r))));
+  for (const r of unique) {
+    if (!VALID_ROLES.includes(r as Role)) {
+      throw new HttpError(400, `Invalid role: ${r}`);
+    }
+  }
+  return unique as Role[];
+}
+
 export async function adminApproveOrRejectSignupServer(
   repo: ClaimsRepository,
   authAdmin: AuthAdminService,
   actor: User,
   targetUserId: string,
   approve: boolean,
+  overrides?: {
+    companyId?: string;
+    departmentId?: string;
+    roles?: Role[];
+    assignAsDeptHod?: boolean;
+  },
 ): Promise<User> {
-  if (!canAccessAdmin(actor)) {
-    throw new HttpError(403, 'Administrator access is required.');
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
 
   const nextUser = await repo.runTransaction(async (tx) => {
     const u = await tx.getUser(targetUserId);
     if (!u) throw new HttpError(404, 'User not found.');
+
+    const nextCompanyId = overrides?.companyId?.trim() || u.companyId;
+    const nextDepartmentId = overrides?.departmentId?.trim() || u.departmentId;
+    const nextRoles =
+      overrides?.roles !== undefined
+        ? normalizeValidatedRoles(overrides.roles, u.roles)
+        : u.roles;
+
+    const hadAdmin = u.roles.includes('ADMIN');
+    const willHaveAdmin = nextRoles.includes('ADMIN');
+    if (hadAdmin !== willHaveAdmin && !hasRole(actor, 'ADMIN')) {
+      throw new HttpError(403, 'Only an Admin can assign or remove the Admin role.');
+    }
+
+    const dept = await tx.getDepartment(nextDepartmentId);
+    if (approve || overrides?.companyId || overrides?.departmentId) {
+      if (!dept || dept.companyId !== nextCompanyId) {
+        throw new HttpError(400, 'Selected department does not belong to the selected company.');
+      }
+    }
+
     const nextStatus = approve ? 'ACTIVE' : 'REJECTED';
-    const updated: User = { ...u, status: nextStatus };
+    const updated: User = {
+      ...u,
+      companyId: nextCompanyId,
+      departmentId: nextDepartmentId,
+      roles: nextRoles,
+      status: nextStatus,
+    };
     tx.setUser(updated);
 
-    if (approve && u.roles.includes('HOD')) {
-      const dept = await tx.getDepartment(u.departmentId);
-      if (dept) {
-        tx.setDepartment({ ...dept, hodUserId: u.id });
+    if (approve && nextRoles.includes('HOD') && dept) {
+      if (overrides?.assignAsDeptHod === undefined || overrides.assignAsDeptHod) {
+        tx.setDepartment({ ...dept, hodUserId: updated.id });
       }
     }
 
@@ -1718,12 +1926,17 @@ export async function adminApproveOrRejectSignupServer(
       action: approve ? 'SIGNUP_APPROVED' : 'SIGNUP_REJECTED',
       entityType: 'USER',
       entityId: u.id,
-      before: { status: u.status },
-      after: {
-        status: nextStatus,
+      before: {
+        status: u.status,
         companyId: u.companyId,
         departmentId: u.departmentId,
         roles: u.roles,
+      },
+      after: {
+        status: nextStatus,
+        companyId: updated.companyId,
+        departmentId: updated.departmentId,
+        roles: updated.roles,
       },
       comment: approve
         ? `Approved staff sign-up for ${u.fullName}.`
@@ -1761,16 +1974,66 @@ export async function adminUpdateUserServer(
     assignAsDeptHod?: boolean;
   },
 ): Promise<User> {
-  if (!canAccessAdmin(actor)) {
-    throw new HttpError(403, 'Administrator access is required.');
+  if (!canManageUsers(actor)) {
+    throw new HttpError(403, 'Admin or Group CFO access is required.');
+  }
+
+  const validStatuses: User['status'][] = [
+    'PENDING_APPROVAL',
+    'ACTIVE',
+    'DEACTIVATED',
+    'REJECTED',
+  ];
+  if (!validStatuses.includes(payload.status)) {
+    throw new HttpError(400, 'Invalid account status.');
   }
 
   const result = await repo.runTransaction(async (tx) => {
-    const prevUser = await tx.getUser(targetUserId);
+    const allUsers = await tx.getAllUsers();
+    const prevUser = allUsers.find((u) => u.id === targetUserId) || (await tx.getUser(targetUserId));
     if (!prevUser) throw new HttpError(404, 'User not found.');
 
-    const roles: Role[] =
-      Array.isArray(payload.roles) && payload.roles.length > 0 ? payload.roles : ['EMPLOYEE'];
+    const roles = normalizeValidatedRoles(payload.roles, ['EMPLOYEE']);
+
+    // Self-protection: actor cannot change their own status or remove their own ADMIN / GROUP_CFO role
+    if (actor.id === prevUser.id) {
+      const removedAdmin = prevUser.roles.includes('ADMIN') && !roles.includes('ADMIN');
+      const removedGroupCfo = prevUser.roles.includes('GROUP_CFO') && !roles.includes('GROUP_CFO');
+      if (payload.status !== prevUser.status || removedAdmin || removedGroupCfo) {
+        throw new HttpError(403, 'You cannot change your own access.');
+      }
+    }
+
+    // Privilege escalation guard: only an ADMIN can add or remove the ADMIN role
+    const hadAdmin = prevUser.roles.includes('ADMIN');
+    const willHaveAdmin = roles.includes('ADMIN');
+    if (hadAdmin !== willHaveAdmin && !hasRole(actor, 'ADMIN')) {
+      throw new HttpError(403, 'Only an Admin can assign or remove the Admin role.');
+    }
+
+    // Last active role guard: the last active ADMIN and the last active GROUP_CFO
+    // cannot be deactivated or lose that role
+    if (prevUser.status === 'ACTIVE') {
+      if (prevUser.roles.includes('ADMIN') && (payload.status !== 'ACTIVE' || !roles.includes('ADMIN'))) {
+        const otherActiveAdmins = allUsers.filter(
+          (u) => u.id !== prevUser.id && u.status === 'ACTIVE' && u.roles.includes('ADMIN'),
+        );
+        if (otherActiveAdmins.length === 0) {
+          throw new HttpError(409, 'Cannot remove or deactivate the last active Admin.');
+        }
+      }
+      if (
+        prevUser.roles.includes('GROUP_CFO') &&
+        (payload.status !== 'ACTIVE' || !roles.includes('GROUP_CFO'))
+      ) {
+        const otherActiveGroupCfo = allUsers.filter(
+          (u) => u.id !== prevUser.id && u.status === 'ACTIVE' && u.roles.includes('GROUP_CFO'),
+        );
+        if (otherActiveGroupCfo.length === 0) {
+          throw new HttpError(409, 'Cannot remove or deactivate the last active Group CFO.');
+        }
+      }
+    }
 
     const dept = await tx.getDepartment(payload.departmentId);
     if (!dept || dept.companyId !== payload.companyId) {

@@ -603,14 +603,27 @@ export function FinanceCheckView({
                   <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator/60 bg-canvas/50 px-5 py-4">
                     <div className="min-w-0 flex-1">
                       <div className="text-[17px] font-semibold text-label">
-                        {emp?.fullName}{' '}
-                        <span className="font-mono text-[13px] font-normal text-label-secondary">
-                          ({emp?.icOrStaffNo})
-                        </span>
+                        {emp?.fullName}
+                        {!emp?.limited && emp?.icOrStaffNo ? (
+                          <>
+                            {' '}
+                            <span className="font-mono text-[13px] font-normal text-label-secondary">
+                              ({emp.icOrStaffNo})
+                            </span>
+                          </>
+                        ) : null}
                       </div>
                       <div className="text-[13px] text-label-secondary mt-0.5 break-words">
-                        {comp?.name} · Verified Bank: {emp?.bankName} (
-                        <span className="font-mono">{maskBankAccount(emp?.bankAccountNo)}</span>)
+                        {comp?.name}
+                        {!emp?.limited && emp?.bankName ? (
+                          <>
+                            {' '}
+                            · Verified Bank: {emp.bankName} (
+                            <span className="font-mono">{maskBankAccount(emp.bankAccountNo)}</span>)
+                          </>
+                        ) : (
+                          <> · Bank: —</>
+                        )}
                         {emp?.bankDetailsStatus === 'PENDING_VERIFICATION' && (
                           <span className="ml-2 font-medium text-warning">
                             · Bank update pending verification
@@ -1034,7 +1047,13 @@ export function FinanceCheckView({
                   <div className="flex flex-wrap items-center gap-2">
                     <ShieldCheck className="h-5 w-5 text-warning shrink-0" strokeWidth={1.75} />
                     <span className="text-[17px] font-semibold text-label">
-                      {u.fullName} (<span className="font-mono text-[14px]">{u.icOrStaffNo}</span>)
+                      {u.fullName}
+                      {!u.limited && u.icOrStaffNo ? (
+                        <>
+                          {' '}
+                          (<span className="font-mono text-[14px]">{u.icOrStaffNo}</span>)
+                        </>
+                      ) : null}
                     </span>
                     <span className="text-[13px] text-label-secondary">
                       {getCompany(u.companyId)?.name}
@@ -1043,9 +1062,15 @@ export function FinanceCheckView({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
                     <div className="rounded-[12px] bg-canvas p-3.5">
                       <div className="type-caption text-label-secondary mb-1">Current Verified</div>
-                      <div className="text-label font-medium">{u.bankName}</div>
-                      <div className="text-label-secondary">{u.bankAccountHolder}</div>
-                      <div className="font-mono text-label mt-0.5">{u.bankAccountNo}</div>
+                      {u.limited || !u.bankName ? (
+                        <div className="text-label-secondary">—</div>
+                      ) : (
+                        <>
+                          <div className="text-label font-medium">{u.bankName}</div>
+                          <div className="text-label-secondary">{u.bankAccountHolder}</div>
+                          <div className="font-mono text-label mt-0.5">{u.bankAccountNo}</div>
+                        </>
+                      )}
                     </div>
                     {u.pendingBankDetails && (
                       <div className="rounded-[12px] bg-warning-tint p-3.5">

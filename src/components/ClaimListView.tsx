@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FilePlus2, Search, FileCheck2, FileText } from 'lucide-react';
 import type { Claim, ClaimStatus, PortalDatabase, User } from '../types';
 import { formatDateDMY, formatRM, daysWaitingSince } from '../domain/formatters';
@@ -15,6 +15,9 @@ interface ClaimListViewProps {
   snapshot: PortalDatabase;
   visibleClaims: Claim[];
   mode: 'all_visible' | 'approvals_queue';
+  initialFilterKey?: number;
+  initialScopeTab?: 'mine' | 'scope' | 'pvs';
+  initialSearch?: string;
   onOpenClaim: (claimId: string) => void;
   onEditClaim: (claimId: string) => void;
   onNewClaim: () => void;
@@ -26,16 +29,30 @@ export function ClaimListView({
   snapshot,
   visibleClaims,
   mode,
+  initialFilterKey,
+  initialScopeTab,
+  initialSearch,
   onOpenClaim,
   onEditClaim,
   onNewClaim,
   onOpenPV,
 }: ClaimListViewProps) {
   const [scopeTab, setScopeTab] = useState<'mine' | 'scope' | 'pvs'>(
-    mode === 'approvals_queue' ? 'scope' : 'mine',
+    mode === 'approvals_queue' ? 'scope' : initialScopeTab ?? 'mine',
   );
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch ?? '');
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | 'ALL'>('ALL');
+
+  useEffect(() => {
+    if (initialFilterKey === undefined) return;
+    if (mode !== 'approvals_queue' && initialScopeTab) {
+      setScopeTab(initialScopeTab);
+    }
+    if (initialSearch !== undefined) {
+      setSearch(initialSearch);
+    }
+    setStatusFilter('ALL');
+  }, [initialFilterKey, initialScopeTab, initialSearch, mode]);
 
   const visiblePVs = useMemo(
     () => filterVisiblePVs(currentUser, snapshot.paymentVouchers),
