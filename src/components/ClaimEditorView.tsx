@@ -534,27 +534,27 @@ export function ClaimEditorView({
 
       {/* Live Approval Route Preview */}
       <div className="apple-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5 text-[13px] font-medium text-label">
-            <Info className="h-4 w-4 text-accent" strokeWidth={1.75} />
-            Approval Route Preview (Threshold:{' '}
-            <span className="tabular-nums">
-              {formatRM(
-                isReturnedEdit && existingClaim?.thresholdSnapshot !== null
-                  ? existingClaim.thresholdSnapshot
-                  : snapshot.settings.approvalThreshold,
-              )}
-            </span>
-            )
+        <div className="flex flex-col gap-1 mb-3">
+          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-label whitespace-nowrap">
+            <Info className="h-4 w-4 text-accent shrink-0" strokeWidth={1.75} />
+            <span>Approval route</span>
           </div>
-          <span className="text-[12px] text-label-secondary">
+          <div className="text-[13px] text-label-secondary tabular-nums">
+            Threshold{' '}
+            {formatRM(
+              isReturnedEdit && existingClaim?.thresholdSnapshot !== null
+                ? existingClaim.thresholdSnapshot
+                : snapshot.settings.approvalThreshold,
+            )}
+          </div>
+          <div className="text-[13px] text-label-secondary">
             {totalAmount >=
             (isReturnedEdit && existingClaim?.thresholdSnapshot !== null
               ? existingClaim.thresholdSnapshot
               : snapshot.settings.approvalThreshold)
               ? 'At/above threshold — includes Company Head'
               : 'Below threshold — skips Company Head'}
-          </span>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {previewRoute.map((step, idx) => (

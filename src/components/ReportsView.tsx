@@ -576,56 +576,61 @@ export function ReportsView({
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[14px]">
+            <table className="w-full table-auto text-left text-[14px]">
               <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-6 py-3.5 font-medium">Claim No.</th>
-                  <th className="px-4 py-3.5 font-medium">Title</th>
-                  <th className="px-4 py-3.5 font-medium">Submitted</th>
-                  <th className="px-4 py-3.5 text-right font-medium">SST (RM)</th>
-                  <th className="px-4 py-3.5 text-right font-medium">Claimed (RM)</th>
-                  <th className="px-4 py-3.5 text-right font-medium">Approved (RM)</th>
-                  <th className="px-6 py-3.5 font-medium">Status</th>
+                  <th className="sticky left-0 z-10 bg-surface pl-5 pr-3 py-3.5 font-medium whitespace-nowrap">
+                    Claim No.
+                  </th>
+                  <th className="px-3 py-3.5 font-medium">Title</th>
+                  <th className="px-3 py-3.5 text-right font-medium whitespace-nowrap">SST (RM)</th>
+                  <th className="px-3 py-3.5 text-right font-medium whitespace-nowrap">
+                    Amount (RM)
+                  </th>
+                  <th className="pl-3 pr-5 py-3.5 font-medium whitespace-nowrap">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-separator/60">
                 {filteredClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-10 text-center text-label-secondary">
+                    <td colSpan={5} className="px-6 py-10 text-center text-label-secondary">
                       No matching claims found.
                     </td>
                   </tr>
                 ) : (
                   filteredClaims.map((c) => {
                     const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                    const hasApprovedDifference =
+                      approvedAmt !== c.totalAmount && c.status !== 'REJECTED';
                     const isPartial = approvedAmt < c.totalAmount && c.status !== 'REJECTED';
                     return (
                       <tr
                         key={c.id}
                         onClick={() => onOpenClaim(c.id)}
-                        className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
+                        className="group h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                       >
-                        <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                        <td className="sticky left-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-5 pr-3 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
                           {c.claimNo}
                         </td>
-                        <td className="px-4 py-3 text-label">{c.title}</td>
-                        <td className="px-4 py-3 text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
-                          {formatDateDMY(c.submittedAt || c.createdAt)}
+                        <td className="px-3 py-3 min-w-0">
+                          <div className="font-medium text-label break-words">{c.title}</div>
+                          <div className="mt-0.5 text-[13px] text-label-secondary tabular-nums">
+                            {c.lines.length} line{c.lines.length > 1 ? 's' : ''} ·{' '}
+                            {formatDateDMY(c.submittedAt || c.createdAt)}
+                          </div>
                         </td>
-                        <td className="px-4 py-3 text-right text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
+                        <td className="px-3 py-3 text-right text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
                           {formatRM(c.totalSst, false)}
                         </td>
-                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums whitespace-nowrap">
-                          {formatRM(c.totalAmount)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
-                          {c.status === 'REJECTED' ? (
-                            <span className="text-label-tertiary">—</span>
-                          ) : (
-                            formatRM(approvedAmt)
+                        <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-label">{formatRM(c.totalAmount)}</div>
+                          {hasApprovedDifference && (
+                            <div className="text-[13px] font-normal text-label-secondary">
+                              Approved {formatRM(approvedAmt)}
+                            </div>
                           )}
                         </td>
-                        <td className="px-6 py-3 whitespace-nowrap">
+                        <td className="pl-3 pr-5 py-3 whitespace-nowrap">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <StatusBadge status={c.status} />
                             {isPartial && <PartiallyApprovedBadge />}
@@ -648,22 +653,24 @@ export function ReportsView({
             Swipe to see more →
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[14px]">
+            <table className="w-full table-auto text-left text-[14px]">
               <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                 <tr>
-                  <th className="px-6 py-3.5 font-medium">Claim No.</th>
-                  <th className="px-4 py-3.5 font-medium">Company / Dept</th>
-                  <th className="px-4 py-3.5 font-medium">Employee</th>
-                  <th className="px-4 py-3.5 font-medium">Current Stage</th>
-                  <th className="px-4 py-3.5 text-right font-medium">Days Waiting</th>
-                  <th className="px-4 py-3.5 text-right font-medium">Claimed (RM)</th>
-                  <th className="px-6 py-3.5 text-right font-medium">Approved (RM)</th>
+                  <th className="sticky left-0 z-10 bg-surface pl-5 pr-3 py-3.5 font-medium whitespace-nowrap">
+                    Claim No.
+                  </th>
+                  <th className="px-3 py-3.5 font-medium">Employee / Dept</th>
+                  <th className="px-3 py-3.5 font-medium whitespace-nowrap">Current Stage</th>
+                  <th className="px-3 py-3.5 text-right font-medium whitespace-nowrap">Waiting</th>
+                  <th className="pl-3 pr-5 py-3.5 text-right font-medium whitespace-nowrap">
+                    Amount (RM)
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-separator/60">
                 {pendingApprovalClaims.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-10 text-center text-label-secondary">
+                    <td colSpan={5} className="px-6 py-10 text-center text-label-secondary">
                       No pending approval claims match your filters.
                     </td>
                   </tr>
@@ -671,24 +678,28 @@ export function ReportsView({
                   pendingApprovalClaims.map((c) => {
                     const days = daysWaitingSince(c.lastActionAt);
                     const approvedAmt = c.approvedTotal ?? c.totalAmount;
+                    const hasApprovedDifference =
+                      approvedAmt !== c.totalAmount && c.status !== 'REJECTED';
                     const isPartial = approvedAmt < c.totalAmount;
                     const overLimitCount = getOverLimitLines(c, snapshot.categories).length;
                     return (
                       <tr
                         key={c.id}
                         onClick={() => onOpenClaim(c.id)}
-                        className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
+                        className="group h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                       >
-                        <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                        <td className="sticky left-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-5 pr-3 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
                           {c.claimNo}
                         </td>
-                        <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap">
-                          {getCompanyPrefix(c.companyId)} · {getDeptName(c.departmentId)}
+                        <td className="px-3 py-3">
+                          <div className="font-medium text-label">
+                            {getUserName(c.employeeId)}
+                          </div>
+                          <div className="text-[13px] text-label-secondary">
+                            {getCompanyPrefix(c.companyId)} · {getDeptName(c.departmentId)}
+                          </div>
                         </td>
-                        <td className="px-4 py-3 font-medium text-label whitespace-nowrap">
-                          {getUserName(c.employeeId)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-3 py-3 whitespace-nowrap">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <StatusBadge status={c.status} />
                             {overLimitCount > 0 && <OverLimitQueueBadge count={overLimitCount} />}
@@ -696,7 +707,7 @@ export function ReportsView({
                           </div>
                         </td>
                         <td
-                          className={`px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${
+                          className={`px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${
                             days >= snapshot.settings.escalationDays
                               ? 'text-danger'
                               : days >= snapshot.settings.reminderDays
@@ -706,11 +717,13 @@ export function ReportsView({
                         >
                           {days}d
                         </td>
-                        <td className="px-4 py-3 text-right text-label-secondary tabular-nums whitespace-nowrap">
-                          {formatRM(c.totalAmount)}
-                        </td>
-                        <td className="px-6 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
-                          {formatRM(approvedAmt)}
+                        <td className="pl-3 pr-5 py-3 text-right tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-label">{formatRM(c.totalAmount)}</div>
+                          {hasApprovedDifference && (
+                            <div className="text-[13px] font-normal text-label-secondary">
+                              Approved {formatRM(approvedAmt)}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

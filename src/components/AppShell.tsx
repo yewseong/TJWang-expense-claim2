@@ -191,8 +191,17 @@ export function AppShell({
     setMobileMenuOpen(false);
   };
 
+  const ROLE_LABELS: Record<string, string> = {
+    EMPLOYEE: 'Employee',
+    HOD: 'HOD',
+    COMPANY_HEAD: 'Company Head',
+    CFO_OFFICE: 'CFO Office',
+    GROUP_CFO: 'Group CFO',
+    ADMIN: 'Admin',
+  };
+
   const roleSummary = currentUser.roles
-    .map((r) => r.replace(/_/g, ' '))
+    .map((r) => ROLE_LABELS[r] || r.replace(/_/g, ' '))
     .join(' · ');
 
   return (
@@ -244,7 +253,7 @@ export function AppShell({
           <div className="text-[14px] font-semibold text-label truncate">
             {currentUser.fullName}
           </div>
-          <div className="text-[12px] text-label-secondary truncate mt-0.5">{roleSummary}</div>
+          <div className="text-[13px] text-label-secondary leading-snug mt-0.5">{roleSummary}</div>
           <button
             type="button"
             onClick={onLogout}
@@ -317,7 +326,7 @@ export function AppShell({
               <div className="text-[15px] font-semibold text-label truncate">
                 {currentUser.fullName}
               </div>
-              <div className="text-[12px] text-label-secondary mt-0.5 truncate">{roleSummary}</div>
+              <div className="text-[13px] text-label-secondary leading-snug mt-0.5">{roleSummary}</div>
               <button
                 type="button"
                 onClick={onLogout}
@@ -491,7 +500,7 @@ export function AppShell({
                       <div className="text-[14px] font-semibold text-label truncate">
                         {currentUser.fullName}
                       </div>
-                      <div className="text-[12px] text-label-secondary truncate">
+                      <div className="text-[13px] text-label-secondary leading-snug mt-0.5">
                         {company?.pvPrefix} · {roleSummary}
                       </div>
                     </div>

@@ -220,41 +220,49 @@ export function ClaimListView({
               {/* Desktop PV Table (>=768px) */}
               <div className="hidden md:block apple-card overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[14px]">
+                  <table className="w-full table-auto text-left text-[14px]">
                     <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                       <tr>
-                        <th className="px-6 py-3.5 font-medium">PV No.</th>
-                        <th className="px-4 py-3.5 font-medium">Company</th>
-                        <th className="px-4 py-3.5 font-medium">Payee</th>
-                        <th className="px-4 py-3.5 font-medium">Claim Ref(s)</th>
-                        <th className="px-4 py-3.5 font-medium">Paid Date</th>
-                        <th className="px-4 py-3.5 text-right font-medium">Amount (RM)</th>
-                        <th className="px-4 py-3.5 font-medium">Status</th>
-                        <th className="px-6 py-3.5 text-right font-medium">Voucher</th>
+                        <th className="sticky left-0 z-10 bg-surface pl-5 pr-3 py-3.5 font-medium whitespace-nowrap">
+                          PV No.
+                        </th>
+                        <th className="px-3 py-3.5 font-medium">Payee / Company</th>
+                        <th className="px-3 py-3.5 font-medium">Claim Ref(s)</th>
+                        <th className="px-3 py-3.5 text-right font-medium whitespace-nowrap">
+                          Amount (RM)
+                        </th>
+                        <th className="px-3 py-3.5 font-medium whitespace-nowrap">Status</th>
+                        <th className="sticky right-0 z-10 bg-surface pl-2 pr-5 py-3.5 text-right font-medium whitespace-nowrap w-[88px]">
+                          Voucher
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-separator/60">
                       {visiblePVs.map((pv) => (
-                        <tr key={pv.id} className="h-14 hover:bg-fill/50 transition-colors">
-                          <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                        <tr key={pv.id} className="group h-14 hover:bg-fill/50 transition-colors">
+                          <td className="sticky left-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-5 pr-3 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
                             {pv.pvNo}
                           </td>
-                          <td className="px-4 py-3 text-[13px] text-label-secondary whitespace-nowrap">
-                            {getCompany(pv.companyId)?.name}
+                          <td className="px-3 py-3">
+                            <div className="font-medium text-label">
+                              {getUserName(pv.employeeId)}
+                            </div>
+                            <div className="text-[13px] text-label-secondary">
+                              {getCompany(pv.companyId)?.name}
+                            </div>
                           </td>
-                          <td className="px-4 py-3 font-medium text-label whitespace-nowrap">
-                            {getUserName(pv.employeeId)}
+                          <td className="px-3 py-3 min-w-0">
+                            <div className="font-mono text-[13px] text-label break-words">
+                              {pv.claimNos.join(', ')}
+                            </div>
+                            <div className="text-[13px] text-label-secondary tabular-nums">
+                              Paid {formatDateDMY(pv.paidDate)}
+                            </div>
                           </td>
-                          <td className="px-4 py-3 font-mono text-[13px] text-label-secondary whitespace-nowrap">
-                            {pv.claimNos.join(', ')}
-                          </td>
-                          <td className="px-4 py-3 text-[13px] text-label-secondary tabular-nums whitespace-nowrap">
-                            {formatDateDMY(pv.paidDate)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
                             {formatRM(pv.totalAmount)}
                           </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
+                          <td className="px-3 py-3 whitespace-nowrap">
                             <span
                               className={`inline-flex rounded-full px-3 py-1 text-[13px] font-medium ${
                                 pv.status === 'ISSUED'
@@ -265,14 +273,13 @@ export function ClaimListView({
                               {pv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}
                             </span>
                           </td>
-                          <td className="px-6 py-3 text-right whitespace-nowrap">
+                          <td className="sticky right-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-2 pr-5 py-3 text-right whitespace-nowrap w-[88px]">
                             <button
                               type="button"
                               onClick={() => onOpenPV(pv.id)}
-                              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
+                              className="inline-flex items-center justify-center rounded-full bg-info-tint px-3 py-1.5 text-[12px] font-medium text-accent hover:bg-info-tint/80 transition-colors"
                             >
-                              <FileCheck2 className="h-4 w-4" strokeWidth={1.75} />
-                              View / PDF
+                              View PV
                             </button>
                           </td>
                         </tr>
@@ -493,17 +500,21 @@ export function ClaimListView({
               {/* Desktop Claims Table (>=768px) */}
               <div className="hidden md:block apple-card overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[14px]">
+                  <table className="w-full table-auto text-left text-[14px]">
                     <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                       <tr>
-                        <th className="px-6 py-3.5 font-medium">Claim No.</th>
-                        <th className="px-4 py-3.5 font-medium">Employee / Dept</th>
-                        <th className="px-4 py-3.5 font-medium">Title</th>
-                        <th className="px-4 py-3.5 font-medium">Date / Waiting</th>
-                        <th className="px-4 py-3.5 text-right font-medium">Claimed (RM)</th>
-                        <th className="px-4 py-3.5 text-right font-medium">Approved (RM)</th>
-                        <th className="px-4 py-3.5 font-medium">Status</th>
-                        <th className="px-6 py-3.5 text-right font-medium">Action</th>
+                        <th className="sticky left-0 z-10 bg-surface pl-5 pr-3 py-3.5 font-medium whitespace-nowrap">
+                          Claim No.
+                        </th>
+                        <th className="px-3 py-3.5 font-medium">Employee / Dept</th>
+                        <th className="px-3 py-3.5 font-medium">Title</th>
+                        <th className="px-3 py-3.5 text-right font-medium whitespace-nowrap">
+                          Amount (RM)
+                        </th>
+                        <th className="px-3 py-3.5 font-medium whitespace-nowrap">Status</th>
+                        <th className="sticky right-0 z-10 bg-surface pl-2 pr-5 py-3.5 text-right font-medium whitespace-nowrap w-[88px]">
+                          Action
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-separator/60">
@@ -518,35 +529,56 @@ export function ClaimListView({
                           'PENDING_CFO',
                         ].includes(claim.status);
                         const approvedAmt = claim.approvedTotal ?? claim.totalAmount;
+                        const hasApprovedDifference =
+                          approvedAmt !== claim.totalAmount && claim.status !== 'REJECTED';
                         const isPartiallyApproved =
                           approvedAmt < claim.totalAmount && claim.status !== 'REJECTED';
                         const days = daysWaitingSince(claim.lastActionAt);
                         const editable = canEditClaim(currentUser, claim);
+                        const canAct = canActOnClaim(currentUser, claim);
                         return (
                           <tr
                             key={claim.id}
                             onClick={() => onOpenClaim(claim.id)}
-                            className="h-14 cursor-pointer hover:bg-fill/50 transition-colors"
+                            className="group h-14 cursor-pointer hover:bg-fill/50 transition-colors"
                           >
-                            <td className="px-6 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
+                            <td className="sticky left-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-5 pr-3 py-3 font-mono text-[13px] font-medium text-label whitespace-nowrap">
                               {claim.claimNo}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
+                            <td className="px-3 py-3">
                               <div className="font-medium text-label">
                                 {getUserName(claim.employeeId)}
                               </div>
-                              <div className="text-[12px] text-label-secondary">
+                              <div className="text-[13px] text-label-secondary">
                                 {comp?.pvPrefix} · {getDept(claim.departmentId)}
                               </div>
                             </td>
-                            <td className="px-4 py-3">
-                              <div className="font-medium text-label max-w-xs truncate">
+                            <td className="px-3 py-3 min-w-0">
+                              <div className="font-medium text-label break-words">
                                 {claim.title}
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-label-secondary">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-label-secondary tabular-nums">
                                 <span>
                                   {claim.lines.length} line{claim.lines.length > 1 ? 's' : ''}
                                 </span>
+                                <span>·</span>
+                                <span>{formatDateDMY(claim.submittedAt || claim.createdAt)}</span>
+                                {isInApprovalStage && (
+                                  <>
+                                    <span>·</span>
+                                    <span
+                                      className={
+                                        days >= snapshot.settings.escalationDays
+                                          ? 'font-semibold text-danger'
+                                          : days >= snapshot.settings.reminderDays
+                                            ? 'font-medium text-warning'
+                                            : 'text-label-secondary'
+                                      }
+                                    >
+                                      {days}d waiting
+                                    </span>
+                                  </>
+                                )}
                                 {isInApprovalStage && overLimitCount > 0 && (
                                   <OverLimitQueueBadge count={overLimitCount} />
                                 )}
@@ -556,65 +588,62 @@ export function ClaimListView({
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <div className="text-[13px] text-label tabular-nums">
-                                {formatDateDMY(claim.submittedAt || claim.createdAt)}
-                              </div>
-                              {isInApprovalStage && (
+                              {(editable || claim.pvId) && (
                                 <div
-                                  className={`text-[12px] tabular-nums ${
-                                    days >= snapshot.settings.escalationDays
-                                      ? 'font-semibold text-danger'
-                                      : days >= snapshot.settings.reminderDays
-                                        ? 'font-medium text-warning'
-                                        : 'text-label-secondary'
-                                  }`}
+                                  className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  {days}d waiting
+                                  {editable && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditClaim(claim.id)}
+                                      className="rounded-full bg-fill px-3 py-1 text-[12px] font-medium text-label hover:bg-separator/60"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  {claim.pvId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenPV(claim.pvId!)}
+                                      className="rounded-full bg-info-tint px-3 py-1 text-[12px] font-medium text-accent hover:bg-info-tint/80"
+                                    >
+                                      View PV
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
-                              {formatRM(claim.totalAmount)}
+                            <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
+                              <div className="font-semibold text-label">
+                                {formatRM(claim.totalAmount)}
+                              </div>
+                              {hasApprovedDifference && (
+                                <div className="text-[13px] font-normal text-label-secondary">
+                                  Approved {formatRM(approvedAmt)}
+                                </div>
+                              )}
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold text-label tabular-nums whitespace-nowrap">
-                              {claim.status === 'REJECTED' ? '—' : formatRM(approvedAmt)}
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
+                            <td className="px-3 py-3 whitespace-nowrap">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StatusBadge status={claim.status} />
                                 {isPartiallyApproved && <PartiallyApprovedBadge />}
                               </div>
                             </td>
                             <td
-                              className="px-6 py-3 text-right whitespace-nowrap space-x-2"
+                              className="sticky right-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-2 pr-5 py-3 text-right whitespace-nowrap w-[88px]"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {editable && (
-                                <button
-                                  type="button"
-                                  onClick={() => onEditClaim(claim.id)}
-                                  className="rounded-full bg-fill px-3 py-1.5 text-[12px] font-medium text-label hover:bg-separator/60"
-                                >
-                                  Edit
-                                </button>
-                              )}
-                              {claim.pvId && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenPV(claim.pvId!)}
-                                  className="rounded-full bg-info-tint px-3 py-1.5 text-[12px] font-medium text-accent hover:bg-info-tint/80"
-                                >
-                                  View PV
-                                </button>
-                              )}
                               <button
                                 type="button"
                                 onClick={() => onOpenClaim(claim.id)}
-                                className="text-[13px] font-medium text-accent hover:underline"
+                                className={`inline-flex items-center justify-center rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                                  canAct
+                                    ? 'bg-accent text-white hover:bg-accent-hover'
+                                    : 'bg-fill text-accent hover:bg-separator/60'
+                                }`}
                               >
-                                {canActOnClaim(currentUser, claim) ? 'Review' : 'Details'}
+                                {canAct ? 'Review' : 'Details'}
                               </button>
                             </td>
                           </tr>

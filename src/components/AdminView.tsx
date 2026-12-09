@@ -486,33 +486,49 @@ export function AdminView({
           {/* Desktop Users Table (>=768px) */}
           <div className="hidden md:block apple-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-[14px]">
+              <table className="w-full table-auto text-left text-[14px]">
                 <thead className="border-b border-separator/60 text-[12px] font-medium text-label-secondary">
                   <tr>
-                    <th className="px-6 py-3.5 font-medium">Staff</th>
-                    <th className="px-4 py-3.5 font-medium">Company / Dept</th>
-                    <th className="px-4 py-3.5 font-medium">Roles</th>
-                    <th className="px-4 py-3.5 font-medium">Status</th>
-                    <th className="px-6 py-3.5 text-right font-medium">Action</th>
+                    <th className="sticky left-0 z-10 bg-surface pl-5 pr-3 py-3.5 font-medium">
+                      Staff
+                    </th>
+                    <th className="px-3 py-3.5 font-medium">Company / Dept</th>
+                    <th className="px-3 py-3.5 font-medium">Roles</th>
+                    <th className="px-3 py-3.5 font-medium whitespace-nowrap">Status</th>
+                    <th className="sticky right-0 z-10 bg-surface pl-2 pr-5 py-3.5 text-right font-medium whitespace-nowrap w-[88px]">
+                      Action
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-separator/60">
                   {activeOrInactiveUsers.map((u) => (
-                    <tr key={u.id} className="h-14 hover:bg-fill/50 transition-colors">
-                      <td className="px-6 py-3">
+                    <tr key={u.id} className="group h-14 hover:bg-fill/50 transition-colors">
+                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-5 pr-3 py-3">
                         <div className="font-semibold text-label">{u.fullName}</div>
                         <div className="text-[12px] text-label-secondary">
                           {u.email} · <span className="font-mono">{u.icOrStaffNo}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-[13px] text-label">
+                      <td className="px-3 py-3 text-[13px] text-label">
                         <div>{getCompanyName(u.companyId)}</div>
                         <div className="text-label-secondary">{getDeptName(u.departmentId)}</div>
                       </td>
-                      <td className="px-4 py-3 text-[13px] text-label-secondary">
-                        {u.roles.map((r) => r.replace(/_/g, ' ')).join(', ')}
+                      <td className="px-3 py-3 min-w-0 text-[13px] text-label-secondary break-words">
+                        {u.roles
+                          .map(
+                            (r) =>
+                              ({
+                                EMPLOYEE: 'Employee',
+                                HOD: 'HOD',
+                                COMPANY_HEAD: 'Company Head',
+                                CFO_OFFICE: 'CFO Office',
+                                GROUP_CFO: 'Group CFO',
+                                ADMIN: 'Admin',
+                              })[r] || r.replace(/_/g, ' '),
+                          )
+                          .join(' · ')}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex rounded-full px-3 py-1 text-[12px] font-medium ${
                             u.status === 'ACTIVE'
@@ -520,14 +536,18 @@ export function AdminView({
                               : 'bg-fill text-label-secondary'
                           }`}
                         >
-                          {u.status === 'ACTIVE' ? 'Active' : u.status === 'DEACTIVATED' ? 'Deactivated' : 'Pending'}
+                          {u.status === 'ACTIVE'
+                            ? 'Active'
+                            : u.status === 'DEACTIVATED'
+                              ? 'Deactivated'
+                              : 'Pending'}
                         </span>
                       </td>
-                      <td className="px-6 py-3 text-right">
+                      <td className="sticky right-0 z-10 bg-surface group-hover:bg-[#f4f4f6] transition-colors pl-2 pr-5 py-3 text-right whitespace-nowrap w-[88px]">
                         <button
                           type="button"
                           onClick={() => openUserEditor(u)}
-                          className="text-[13px] font-medium text-accent hover:underline"
+                          className="inline-flex items-center justify-center rounded-full bg-fill px-3.5 py-1.5 text-[13px] font-medium text-accent hover:bg-separator/60 transition-colors"
                         >
                           Edit
                         </button>

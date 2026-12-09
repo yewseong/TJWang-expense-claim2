@@ -1,13 +1,14 @@
-const CACHE_NAME = 'wg-claims-shell-v1';
+const CACHE_NAME = 'tjw-claims-shell-v2';
 
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/icons/apple-touch-icon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-512-maskable.png',
-  '/icons/icon.svg',
+  '/brand/tjw-logo.png',
 ];
 
 const SHELL_ASSET_EXTENSIONS = /\.(?:js|css|png|svg|ico|woff2?|ttf|webmanifest)$/i;
