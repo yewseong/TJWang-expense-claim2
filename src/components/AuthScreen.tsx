@@ -22,6 +22,7 @@ import {
   signUpWithEmail,
 } from '../services/firebaseClient';
 import { BrandLogo } from './BrandLogo';
+import { IcNumberInput } from './IcNumberInput';
 
 interface AuthScreenProps {
   authState: {
@@ -72,7 +73,6 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
   const [suIcStaffNo, setSuIcStaffNo] = useState('');
   const [suMobile, setSuMobile] = useState('');
   const [suCompanyId, setSuCompanyId] = useState('');
-  const [suDepartmentId, setSuDepartmentId] = useState('');
   const [suBankName, setSuBankName] = useState('Maybank');
   const [suBankHolder, setSuBankHolder] = useState('');
   const [suBankAccountNo, setSuBankAccountNo] = useState('');
@@ -90,10 +90,6 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
         setOrgOptions(opts);
         const firstComp = opts.companies[0]?.id || '';
         setSuCompanyId((prev) => prev || firstComp);
-        setSuDepartmentId((prev) => {
-          if (prev) return prev;
-          return opts.departments.find((d) => d.companyId === firstComp)?.id || '';
-        });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -105,14 +101,6 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
   }, []);
 
   const companies = orgOptions?.companies || [];
-  const departments = orgOptions?.departments || [];
-  const companyDepts = departments.filter((d) => d.companyId === suCompanyId);
-
-  const handleCompanyChange = (newCompId: string) => {
-    setSuCompanyId(newCompId);
-    const firstDept = departments.find((d) => d.companyId === newCompId);
-    setSuDepartmentId(firstDept?.id || '');
-  };
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -178,11 +166,11 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
       return;
     }
     if (!suFullName.trim() || !suIcStaffNo.trim() || !suMobile.trim()) {
-      setSignupError('Please complete your full name, IC / Staff No., and mobile number.');
+      setSignupError('Please complete your full name, IC number, and mobile number.');
       return;
     }
-    if (!suCompanyId || !suDepartmentId) {
-      setSignupError('Please select your company and department.');
+    if (!suCompanyId) {
+      setSignupError('Please select your company.');
       return;
     }
     if (!suBankName.trim() || !suBankHolder.trim() || !suBankAccountNo.trim()) {
@@ -200,7 +188,7 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
         icOrStaffNo: suIcStaffNo.trim(),
         mobile: suMobile.trim(),
         companyId: suCompanyId,
-        departmentId: suDepartmentId,
+        departmentId: '',
         bankName: suBankName.trim(),
         bankAccountHolder: suBankHolder.trim(),
         bankAccountNo: suBankAccountNo.trim(),
@@ -662,15 +650,12 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
                 </div>
                 <div>
                   <label className="block text-[14px] font-medium text-label mb-1.5">
-                    IC / Staff No. *
+                    IC number *
                   </label>
-                  <input
-                    type="text"
-                    required
+                  <IcNumberInput
                     value={suIcStaffNo}
-                    onChange={(e) => setSuIcStaffNo(e.target.value)}
-                    placeholder="e.g. IWC-0355 or 960101-01-5511"
-                    className="apple-input font-mono"
+                    onChange={setSuIcStaffNo}
+                    required
                   />
                 </div>
                 <div>
@@ -691,41 +676,23 @@ export function AuthScreen({ authState, databaseError, onAuthRefresh }: AuthScre
               <div className="border-t border-separator/60 pt-5">
                 <div className="flex items-center gap-2 text-[15px] font-semibold text-label mb-3">
                   <Building2 className="h-4 w-4 text-accent" />
-                  Company &amp; Department
+                  Company
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[14px] font-medium text-label mb-1.5">
-                      Company *
-                    </label>
-                    <select
-                      value={suCompanyId}
-                      onChange={(e) => handleCompanyChange(e.target.value)}
-                      className="apple-input"
-                    >
-                      {companies.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[14px] font-medium text-label mb-1.5">
-                      Department *
-                    </label>
-                    <select
-                      value={suDepartmentId}
-                      onChange={(e) => setSuDepartmentId(e.target.value)}
-                      className="apple-input"
-                    >
-                      {companyDepts.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-[14px] font-medium text-label mb-1.5">
+                    Company *
+                  </label>
+                  <select
+                    value={suCompanyId}
+                    onChange={(e) => setSuCompanyId(e.target.value)}
+                    className="apple-input"
+                  >
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

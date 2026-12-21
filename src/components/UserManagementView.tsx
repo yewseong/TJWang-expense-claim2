@@ -158,7 +158,7 @@ export function UserManagementView({
     setBusy(true);
     setAddModalError('');
     try {
-      await db.adminCreateUser({
+      const res = await db.adminCreateUser({
         email: addEmail,
         fullName: addFullName,
         icOrStaffNo: addIcOrStaffNo,
@@ -172,7 +172,7 @@ export function UserManagementView({
       });
       setShowAddModal(false);
       await onDataChanged();
-      setNotice(`Successfully created user account for ${addFullName}.`);
+      setNotice(`Successfully created user account for ${addFullName}.${res.warning ? ` Warning: ${res.warning}` : ''}`);
     } catch (err: unknown) {
       setAddModalError((err as Error)?.message || 'Unable to create user.');
     } finally {
@@ -242,8 +242,10 @@ export function UserManagementView({
 
   const getCompanyName = (id: string) =>
     snapshot.companies.find((c) => c.id === id)?.name || id;
-  const getDeptName = (id: string) =>
-    snapshot.departments.find((d) => d.id === id)?.name || id;
+  const getDeptName = (id: string) => {
+    if (!id) return '-';
+    return snapshot.departments.find((d) => d.id === id)?.name || id;
+  };
 
   // Source users according to role
   const baseUsers = useMemo(() => {
@@ -433,17 +435,17 @@ export function UserManagementView({
     setDrawerError('');
     try {
       const roles = draftRoles.length > 0 ? draftRoles : (['EMPLOYEE'] as Role[]);
-      const updated = await db.adminUpdateUser(drawerUser.id, {
+      const res = await db.adminUpdateUser(drawerUser.id, {
         companyId: draftCompanyId,
         departmentId: draftDepartmentId,
         roles,
         status: draftStatus,
         assignAsDeptHod: draftRoles.includes('HOD') ? draftSetAsHod : false,
       });
-      setFreshUser(updated);
+      setFreshUser(res.user);
       await onDataChanged();
       await refreshSelectedHistory(drawerUser.id);
-      setNotice(`Saved changes for ${updated.fullName}.`);
+      setNotice(`Saved changes for ${res.user.fullName}.${res.warning ? ` Warning: ${res.warning}` : ''}`);
       closeDrawer();
     } catch (err: unknown) {
       setDrawerError((err as Error)?.message || 'Unable to save user changes.');
@@ -458,18 +460,18 @@ export function UserManagementView({
     setDrawerError('');
     try {
       const roles = draftRoles.length > 0 ? draftRoles : (['EMPLOYEE'] as Role[]);
-      const updated = await db.adminApproveOrRejectSignup(drawerUser.id, approve, {
+      const res = await db.adminApproveOrRejectSignup(drawerUser.id, approve, {
         companyId: draftCompanyId,
         departmentId: draftDepartmentId,
         roles,
         assignAsDeptHod: draftRoles.includes('HOD') ? draftSetAsHod : false,
       });
-      setFreshUser(updated);
+      setFreshUser(res.user);
       await onDataChanged();
       setNotice(
-        approve
-          ? `Approved ${updated.fullName}. They can now log in.`
-          : `Rejected registration for ${updated.fullName}.`,
+        (approve
+          ? `Approved ${res.user.fullName}. They can now log in.`
+          : `Rejected registration for ${res.user.fullName}.`) + (res.warning ? ` Warning: ${res.warning}` : ''),
       );
       closeDrawer();
     } catch (err: unknown) {
@@ -1028,7 +1030,7 @@ export function UserManagementView({
                     </dd>
                   </div>
                   <div>
-                    <dt className="type-caption text-label-secondary">IC / Staff No.</dt>
+                    <dt className="type-caption text-label-secondary">IC number</dt>
                     <dd className="mt-0.5 font-mono text-label">
                       {drawerUser.limited || !drawerUser.icOrStaffNo
                         ? '—'
@@ -1120,6 +1122,7 @@ export function UserManagementView({
                           onChange={(e) => setDraftDepartmentId(e.target.value)}
                           className="apple-input"
                         >
+                          <option value="">-- Choose department --</option>
                           {snapshot.departments
                             .filter((d) => d.companyId === draftCompanyId)
                             .map((d) => (
@@ -1326,9 +1329,9 @@ export function UserManagementView({
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || (drawerUser?.status === 'PENDING_APPROVAL' && !draftDepartmentId)}
                       onClick={() => handleSignupDecision(true)}
-                      className="apple-btn-primary"
+                      className="apple-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {busy ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

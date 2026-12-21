@@ -355,15 +355,14 @@ export async function adminApproveOrRejectSignup(
     roles?: Role[];
     assignAsDeptHod?: boolean;
   },
-): Promise<User> {
-  const res = await apiFetch<{ user: User }>(
+): Promise<{ user: User; warning?: string }> {
+  return apiFetch<{ user: User; warning?: string }>(
     `/api/admin/signups/${encodeURIComponent(userId)}`,
     {
       method: 'POST',
       body: JSON.stringify({ approve, ...(overrides || {}) }),
     },
   );
-  return res.user;
 }
 
 export async function adminUpdateUser(
@@ -375,15 +374,14 @@ export async function adminUpdateUser(
     status: User['status'];
     assignAsDeptHod?: boolean;
   },
-): Promise<User> {
-  const res = await apiFetch<{ user: User }>(
+): Promise<{ user: User; warning?: string }> {
+  return apiFetch<{ user: User; warning?: string }>(
     `/api/admin/users/${encodeURIComponent(userId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
     },
   );
-  return res.user;
 }
 
 export async function adminSaveCompany(
@@ -537,14 +535,14 @@ export async function adminCreateUser(payload: {
   bankName?: string;
   bankAccountHolder?: string;
   bankAccountNo?: string;
-}): Promise<{ user: User; passwordSetupRequired: boolean }> {
+}): Promise<{ user: User; passwordSetupRequired: boolean; warning?: string }> {
   return apiFetch('/api/users', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export async function adminDeleteUser(userId: string): Promise<{ success: boolean; mode: 'hard' | 'soft' }> {
+export async function adminDeleteUser(userId: string): Promise<{ success: boolean; mode: 'hard' | 'soft'; warning?: string }> {
   return apiFetch(`/api/users/${encodeURIComponent(userId)}`, {
     method: 'DELETE',
   });
@@ -554,11 +552,10 @@ export async function adminGetRemovalPreview(userId: string): Promise<{ hasHisto
   return apiFetch(`/api/users/${encodeURIComponent(userId)}/removal-preview`, { isMutation: false });
 }
 
-export async function adminRestoreUser(userId: string): Promise<User> {
-  const res = await apiFetch<{ user: User }>(`/api/users/${encodeURIComponent(userId)}/restore`, {
+export async function adminRestoreUser(userId: string): Promise<{ user: User; warning?: string }> {
+  return apiFetch<{ user: User; warning?: string }>(`/api/users/${encodeURIComponent(userId)}/restore`, {
     method: 'POST',
   });
-  return res.user;
 }
 
 export async function adminResendSetupEmail(userId: string): Promise<{ ok: boolean }> {

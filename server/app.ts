@@ -929,7 +929,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         body.departmentId !== undefined ||
         Array.isArray(body.roles) ||
         body.assignAsDeptHod !== undefined;
-      const user = await adminApproveOrRejectSignupServer(
+      const result = await adminApproveOrRejectSignupServer(
         deps.repo,
         deps.authAdmin,
         req.actor!,
@@ -945,7 +945,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
             }
           : undefined,
       );
-      res.json({ user });
+      res.json(result);
     }),
   );
 
@@ -954,7 +954,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
     requireActiveUser,
     asyncHandler(async (req, res) => {
       const body = req.body || {};
-      const user = await adminUpdateUserServer(
+      const result = await adminUpdateUserServer(
         deps.repo,
         deps.authAdmin,
         req.actor!,
@@ -967,7 +967,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
           assignAsDeptHod: Boolean(body.assignAsDeptHod),
         },
       );
-      res.json({ user });
+      res.json(result);
     }),
   );
 
@@ -976,7 +976,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
     requireActiveUser,
     asyncHandler(async (req, res) => {
       const body = req.body || {};
-      const user = await createUserServer(deps.repo, deps.authAdmin, req.actor!, {
+      const result = await createUserServer(deps.repo, deps.authAdmin, req.actor!, {
         email: String(body.email || ''),
         fullName: String(body.fullName || ''),
         icOrStaffNo: String(body.icOrStaffNo || ''),
@@ -988,7 +988,7 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
         bankAccountHolder: String(body.bankAccountHolder || ''),
         bankAccountNo: String(body.bankAccountNo || ''),
       });
-      res.status(201).json({ user, passwordSetupRequired: true });
+      res.status(201).json({ ...result, passwordSetupRequired: true });
     }),
   );
 
@@ -1014,8 +1014,8 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
     '/users/:id/restore',
     requireActiveUser,
     asyncHandler(async (req, res) => {
-      const user = await restoreUserServer(deps.repo, deps.authAdmin, req.actor!, req.params.id);
-      res.json({ user });
+      const result = await restoreUserServer(deps.repo, deps.authAdmin, req.actor!, req.params.id);
+      res.json(result);
     }),
   );
 

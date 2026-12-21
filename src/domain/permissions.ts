@@ -172,8 +172,9 @@ export function canActOnClaim(user: User | null, claim: Claim): boolean {
         (s) => s.role === 'CFO_OFFICE' && s.actedByUserId === user.id,
       );
       if (actedInFinanceCheck) return false;
+      if (hasRole(user, 'GROUP_CFO')) return true;
       if (step.assignedUserId) return step.assignedUserId === user.id;
-      return hasRole(user, 'GROUP_CFO');
+      return false;
     }
 
     default:

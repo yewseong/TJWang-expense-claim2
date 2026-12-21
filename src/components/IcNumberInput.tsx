@@ -16,7 +16,7 @@ interface IcNumberInputProps {
 export function IcNumberInput({
   value,
   onChange,
-  placeholder = 'e.g. 900101-01-1234',
+  placeholder = 'e.g. 900101-14-5678',
   required = false,
   disabled = false,
   className = 'apple-input w-full text-[16px] md:text-[14px]',
@@ -27,7 +27,6 @@ export function IcNumberInput({
   const formatted = formatIcNumber(value);
   const digitsCount = formatted.replace(/\D/g, '').length;
   const isComplete = digitsCount === 12;
-  const isValid = isComplete && isValidIcNumber(formatted);
 
   const [touched, setTouched] = useState(false);
 
@@ -41,7 +40,7 @@ export function IcNumberInput({
     setTouched(true);
   };
 
-  const showError = touched && required && (!isComplete || !isValid);
+  const showError = touched && required && !isComplete;
 
   return (
     <div className="space-y-1">
@@ -52,7 +51,7 @@ export function IcNumberInput({
         autoComplete="off"
         id={id}
         name={name}
-        aria-label={ariaLabel || 'IC No.'}
+        aria-label={ariaLabel || 'IC number'}
         placeholder={placeholder}
         value={formatted}
         onChange={handleChange}
@@ -63,7 +62,7 @@ export function IcNumberInput({
       />
       {showError && (
         <div className="text-[12px] text-danger">
-          {!isComplete ? 'IC No. must be 12 digits.' : 'Invalid IC No. date format.'}
+          IC number must be 12 digits (XXXXXX-XX-XXXX).
         </div>
       )}
     </div>

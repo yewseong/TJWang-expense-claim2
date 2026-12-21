@@ -94,7 +94,7 @@ export function ProfileBankView({
             <dd className="text-label mt-0.5 break-all">{currentUser.email}</dd>
           </div>
           <div>
-            <dt className="type-caption text-label-secondary">IC / Staff No.</dt>
+            <dt className="type-caption text-label-secondary">IC number</dt>
             <dd className="font-mono text-label mt-0.5">{currentUser.icOrStaffNo}</dd>
           </div>
           <div>

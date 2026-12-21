@@ -6,7 +6,7 @@ import {
 } from '../src/domain/approvedAmounts.ts';
 import { evaluateLineFlags, recomputeClaimTotals } from '../src/domain/checks.ts';
 import { formatRM, maskBankAccount, todayISO } from '../src/domain/formatters.ts';
-import { formatIcNumber, isValidIcNumber, isValidIcOrStaffNo } from '../src/domain/icNumber.ts';
+import { formatIcNumber, isValidIcNumber, isValidIcOrStaffNo, normalizeAndValidateIcNumber } from '../src/domain/icNumber.ts';
 import {
   canAccessAdmin,
   canActOnClaim,
@@ -404,7 +404,6 @@ export async function registerStaffSignup(
   }
 
   const fullName = payload.fullName?.trim() || '';
-  const icOrStaffNo = payload.icOrStaffNo?.trim() || '';
   const mobile = payload.mobile?.trim() || '';
   const companyId = payload.companyId?.trim() || '';
   const departmentId = payload.departmentId?.trim() || '';
@@ -412,15 +411,20 @@ export async function registerStaffSignup(
   const bankAccountHolder = payload.bankAccountHolder?.trim() || '';
   const bankAccountNo = payload.bankAccountNo?.trim() || '';
 
-  if (!fullName || !icOrStaffNo || !mobile) {
+  if (!fullName || !payload.icOrStaffNo || !mobile) {
     throw new HttpError(
       400,
-      'Please complete your full name, IC No., and mobile number.',
+      'Please complete your full name, IC number, and mobile number.',
     );
   }
-  if (!isValidIcOrStaffNo(icOrStaffNo)) {
-    throw new HttpError(400, 'Please enter a valid IC No. in format XXXXXX-XX-XXXX.');
+
+  let icOrStaffNo = '';
+  try {
+    icOrStaffNo = normalizeAndValidateIcNumber(payload.icOrStaffNo);
+  } catch {
+    throw new HttpError(400, 'IC number must be 12 digits (XXXXXX-XX-XXXX).');
   }
+
   if (!companyId) {
     throw new HttpError(400, 'Please select your company.');
   }
@@ -1916,7 +1920,7 @@ export async function adminApproveOrRejectSignupServer(
     roles?: Role[];
     assignAsDeptHod?: boolean;
   },
-): Promise<User> {
+): Promise<{ user: User; warning?: string }> {
   if (!canManageUsers(actor)) {
     throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
@@ -1938,9 +1942,12 @@ export async function adminApproveOrRejectSignupServer(
       throw new HttpError(403, 'Only an Admin can assign or remove the Admin role.');
     }
 
-    const dept = await tx.getDepartment(nextDepartmentId);
+    if (approve && !nextDepartmentId) {
+      throw new HttpError(400, 'Please choose a department before approving.');
+    }
+    const dept = nextDepartmentId ? await tx.getDepartment(nextDepartmentId) : null;
     if (approve || overrides?.companyId || overrides?.departmentId) {
-      if (!dept || dept.companyId !== nextCompanyId) {
+      if (nextDepartmentId && (!dept || dept.companyId !== nextCompanyId)) {
         throw new HttpError(400, 'Selected department does not belong to the selected company.');
       }
     }
@@ -1998,8 +2005,8 @@ export async function adminApproveOrRejectSignupServer(
     return updated;
   });
 
-  await authAdmin.setUserDisabled(nextUser.id, !approve);
-  return nextUser;
+  const warning = await safeSetUserDisabled(authAdmin, nextUser.id, !approve);
+  return warning ? { user: nextUser, warning } : { user: nextUser };
 }
 
 export async function adminUpdateUserServer(
@@ -2014,7 +2021,7 @@ export async function adminUpdateUserServer(
     status: User['status'];
     assignAsDeptHod?: boolean;
   },
-): Promise<User> {
+): Promise<{ user: User; warning?: string }> {
   if (!canManageUsers(actor)) {
     throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
@@ -2122,11 +2129,12 @@ export async function adminUpdateUserServer(
     return updated;
   });
 
-  await authAdmin.setUserDisabled(
+  const warning = await safeSetUserDisabled(
+    authAdmin,
     result.id,
     result.status === 'DEACTIVATED' || result.status === 'REJECTED',
   );
-  return result;
+  return warning ? { user: result, warning } : { user: result };
 }
 
 export async function createUserServer(
@@ -2145,7 +2153,7 @@ export async function createUserServer(
     bankAccountHolder?: string;
     bankAccountNo?: string;
   },
-): Promise<User> {
+): Promise<{ user: User; warning?: string }> {
   if (!canManageUsers(actor)) {
     throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
@@ -2174,7 +2182,18 @@ export async function createUserServer(
     }
   });
 
-  const { uid } = await authAdmin.createUser({ email, displayName: fullName });
+  let uid = '';
+  let warning: string | undefined;
+  try {
+    const authRes = await authAdmin.createUser({ email, displayName: fullName });
+    uid = authRes.uid;
+  } catch (err: any) {
+    const code = err?.code || err?.status || 'unknown';
+    const message = err?.message || String(err);
+    console.error('[auth-admin] could not create Firebase login', { email, code, message });
+    uid = `u-local-${Date.now()}`;
+    warning = `User record saved, but Firebase login could not be created: ${message}. Check service account permissions and Identity Toolkit API.`;
+  }
 
   const now = new Date().toISOString();
   const newUser: User = {
@@ -2225,11 +2244,13 @@ export async function createUserServer(
       });
     });
   } catch (err) {
-    await authAdmin.deleteUser(uid).catch(() => {});
+    if (!uid.startsWith('u-local-')) {
+      await authAdmin.deleteUser(uid).catch(() => {});
+    }
     throw err;
   }
 
-  return newUser;
+  return warning ? { user: newUser, warning } : { user: newUser };
 }
 
 export async function getRemovalPreviewServer(
@@ -2268,7 +2289,7 @@ export async function deleteUserServer(
   authAdmin: AuthAdminService,
   actor: User,
   targetUserId: string,
-): Promise<{ success: boolean; mode: 'hard' | 'soft' }> {
+): Promise<{ success: boolean; mode: 'hard' | 'soft'; warning?: string }> {
   if (!canManageUsers(actor)) {
     throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
@@ -2345,8 +2366,8 @@ export async function deleteUserServer(
         });
       }
     });
-    await authAdmin.setUserDisabled(targetUserId, true);
-    return { success: true, mode: 'soft' };
+    const warning = await safeSetUserDisabled(authAdmin, targetUserId, true);
+    return warning ? { success: true, mode: 'soft', warning } : { success: true, mode: 'soft' };
   }
 }
 
@@ -2355,7 +2376,7 @@ export async function restoreUserServer(
   authAdmin: AuthAdminService,
   actor: User,
   targetUserId: string,
-): Promise<User> {
+): Promise<{ user: User; warning?: string }> {
   if (!canManageUsers(actor)) {
     throw new HttpError(403, 'Admin or Group CFO access is required.');
   }
@@ -2386,8 +2407,8 @@ export async function restoreUserServer(
     return restored;
   });
 
-  await authAdmin.setUserDisabled(targetUserId, false);
-  return updated;
+  const warning = await safeSetUserDisabled(authAdmin, targetUserId, false);
+  return warning ? { user: updated, warning } : { user: updated };
 }
 
 export async function resendSetupEmailServer(

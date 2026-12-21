@@ -813,7 +813,7 @@ describe('server API integration', () => {
 
     const profileBody = {
       fullName: 'Portal Owner',
-      icOrStaffNo: 'IWC-0001',
+      icOrStaffNo: '900101-01-0001',
       mobile: '012-1111111',
       companyId: 'comp-iwc',
       departmentId: 'dept-iwc-admin',
@@ -831,7 +831,7 @@ describe('server API integration', () => {
     const otherSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
       method: 'POST',
       token: 'tok-staff-other',
-      body: { ...profileBody, fullName: 'Other Staff', icOrStaffNo: 'IWC-0002' },
+      body: { ...profileBody, fullName: 'Other Staff', icOrStaffNo: '900101-01-0002' },
     });
     expect(otherSignup.status).toBe(201);
     expect(otherSignup.data.user.status).toBe('PENDING_APPROVAL');
@@ -889,7 +889,7 @@ describe('server API integration', () => {
     const secondSignup = await apiJson<{ user: User }>(harness.baseUrl, '/api/signup', {
       method: 'POST',
       token: 'tok-second',
-      body: { ...profileBody, fullName: 'Second Staff', icOrStaffNo: 'IWC-0003' },
+      body: { ...profileBody, fullName: 'Second Staff', icOrStaffNo: '900101-01-0003' },
     });
     expect(secondSignup.status).toBe(201);
     expect(secondSignup.data.user.status).toBe('PENDING_APPROVAL');
@@ -909,7 +909,7 @@ describe('server API integration', () => {
       {
         method: 'POST',
         token: 'tok-boot-admin',
-        body: { approve: true },
+        body: { approve: true, departmentId: 'dept-iwc-admin' },
       },
     );
     expect(approveSecond.status).toBe(200);
@@ -1914,7 +1914,7 @@ describe('server API integration', () => {
       token: 'tok-new-signup',
       body: {
         fullName: 'New Recruit',
-        icOrStaffNo: 'IWC-9001',
+        icOrStaffNo: '900101-01-9001',
         mobile: '012-7778899',
         companyId: 'comp-iwc',
         departmentId: 'dept-iwc-tax',
