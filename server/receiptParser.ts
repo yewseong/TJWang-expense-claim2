@@ -139,14 +139,27 @@ function supportsThinkingConfig(modelId: string): boolean {
 }
 
 function shouldTryFallbackModel(status: number, message: string): boolean {
-  if (status === 401 || status === 403 || status === 429) {
+  if (status === 401 || status === 403) {
     return false;
   }
-  if (status === 400 || status === 404) {
+  const lower = message.toLowerCase();
+  if (status === 429) {
+    return lower.includes('high demand') || lower.includes('overloaded');
+  }
+  if (
+    status === 400 ||
+    status === 404 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  ) {
     return true;
   }
-  const lower = message.toLowerCase();
   return (
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('unavailable') ||
     lower.includes('not found') ||
     lower.includes('is not supported') ||
     lower.includes('unsupported') ||
@@ -154,23 +167,57 @@ function shouldTryFallbackModel(status: number, message: string): boolean {
   );
 }
 
+function isTemporaryError(err: unknown): boolean {
+  const { status, message } = extractGeminiErrorInfo(err);
+  const lowerMsg = message.toLowerCase();
+
+  if (status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  if (status === 429) {
+    return (
+      lowerMsg.includes('resource_exhausted') ||
+      lowerMsg.includes('high demand') ||
+      lowerMsg.includes('overloaded')
+    );
+  }
+  if (
+    lowerMsg.includes('econnreset') ||
+    lowerMsg.includes('etimedout') ||
+    lowerMsg.includes('fetch failed') ||
+    lowerMsg.includes('network') ||
+    lowerMsg.includes('timeout')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function callWithRetry<T>(
   fn: () => Promise<T>,
-  maxRetries = 2,
-  retryDelayMs = 600,
+  maxRetries = 3,
+  retryDelayMs = 1000,
 ): Promise<T> {
+  const deadline = Date.now() + 24000;
   let lastError: unknown;
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
     } catch (err: unknown) {
       lastError = err;
-      const { status } = extractGeminiErrorInfo(err);
-      if (status >= 400 && status < 500 && status !== 429) {
+      if (attempt >= maxRetries || !isTemporaryError(err) || Date.now() >= deadline) {
         throw err;
       }
-      if (attempt < maxRetries && retryDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+      if (retryDelayMs > 0) {
+        const baseWait = attempt === 0 ? 1000 : attempt === 1 ? 2000 : 4000;
+        const jitter = Math.random() * 300;
+        const delay = Math.min(Math.max(0, deadline - Date.now() - 500), baseWait + jitter);
+        if (delay > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
   }
@@ -363,8 +410,18 @@ Instructions:
         message: info.message,
       });
 
-      if (info.status === 401 || info.status === 403 || info.status === 429) {
+      if (info.status === 401 || info.status === 403) {
         throw err;
+      }
+      if (info.status === 429) {
+        const lower = info.message.toLowerCase();
+        if (
+          !lower.includes('high demand') &&
+          !lower.includes('overloaded') &&
+          !lower.includes('resource_exhausted')
+        ) {
+          throw err;
+        }
       }
 
       if (useThinking && info.status === 400) {
@@ -388,7 +445,7 @@ Instructions:
 
   try {
     const data = await runModelWithThinkingRetry(primaryModel);
-    console.log(`[parse-receipt] ok model=${primaryModel}`);
+    console.log(`[parse-receipt] ok model=${primaryModel} after-fallback=false`);
     return { data, modelUsed: primaryModel };
   } catch (primaryErr: unknown) {
     if (primaryErr instanceof HttpError) throw primaryErr;
@@ -400,7 +457,13 @@ Instructions:
         'API key authentication failed. Check your API key in Settings > Secrets, or enter the receipt manually.',
       );
     }
-    if (primaryInfo.status === 429) {
+    const isQuota429 =
+      primaryInfo.status === 429 &&
+      !primaryInfo.message.toLowerCase().includes('high demand') &&
+      !primaryInfo.message.toLowerCase().includes('overloaded') &&
+      !primaryInfo.message.toLowerCase().includes('resource_exhausted');
+
+    if (isQuota429) {
       throw new HttpError(
         429,
         'Receipt reader quota temporarily reached. Please retry or fill in the line manually.',
@@ -416,7 +479,7 @@ Instructions:
     ) {
       try {
         const fallbackData = await runModelWithThinkingRetry(fallbackModel);
-        console.log(`[parse-receipt] ok model=${fallbackModel}`);
+        console.log(`[parse-receipt] ok model=${fallbackModel} after-fallback=true`);
         return { data: fallbackData, modelUsed: fallbackModel };
       } catch (fallbackErr: unknown) {
         if (fallbackErr instanceof HttpError) throw fallbackErr;
@@ -427,7 +490,13 @@ Instructions:
             'API key authentication failed. Check your API key in Settings > Secrets, or enter the receipt manually.',
           );
         }
-        if (finalInfo.status === 429) {
+        const isQuota429Fallback =
+          finalInfo.status === 429 &&
+          !finalInfo.message.toLowerCase().includes('high demand') &&
+          !finalInfo.message.toLowerCase().includes('overloaded') &&
+          !finalInfo.message.toLowerCase().includes('resource_exhausted');
+
+        if (isQuota429Fallback) {
           throw new HttpError(
             429,
             'Receipt reader quota temporarily reached. Please retry or fill in the line manually.',
@@ -438,6 +507,26 @@ Instructions:
 
     const snippet = finalInfo.message.replace(/\s+/g, ' ').trim().slice(0, 160);
     const causePart = snippet ? `Gemini ${finalInfo.status}: ${snippet}` : `Gemini ${finalInfo.status}`;
+    console.error('[parse-receipt] error', {
+      status: finalInfo.status,
+      message: finalInfo.message,
+    });
+
+    if (
+      isTemporaryError(primaryErr) ||
+      isTemporaryError(finalInfo) ||
+      finalInfo.status === 500 ||
+      finalInfo.status === 502 ||
+      finalInfo.status === 503 ||
+      finalInfo.status === 504 ||
+      finalInfo.status === 429
+    ) {
+      throw new HttpError(
+        503,
+        'The receipt reader is busy right now. Tap Try again in a moment, or fill in the line manually.',
+      );
+    }
+
     throw new HttpError(
       500,
       `Unable to read receipt automatically (${causePart}). You can fill in the expense line manually.`,

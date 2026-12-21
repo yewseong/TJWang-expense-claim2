@@ -195,6 +195,21 @@ export async function uploadClaimAttachment(params: {
   );
 }
 
+export async function readClaimAttachment(params: {
+  claimId: string;
+  lineId: string;
+  attachmentId: string;
+  categories?: string[];
+}): Promise<{ aiData: AIExtractedData | null; aiError?: string }> {
+  return apiFetch(
+    `/api/claims/${encodeURIComponent(params.claimId)}/lines/${encodeURIComponent(params.lineId)}/attachments/${encodeURIComponent(params.attachmentId)}/read`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ categories: params.categories }),
+    },
+  );
+}
+
 export async function fetchAuthenticatedBlobUrl(
   apiPath: string,
 ): Promise<{ url: string; contentType: string }> {

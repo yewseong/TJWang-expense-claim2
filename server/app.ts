@@ -759,6 +759,63 @@ export function createApiRouter(rawDeps: ApiDependencies): express.Router {
     }),
   );
 
+  router.post(
+    '/claims/:claimId/lines/:lineId/attachments/:attachmentId/read',
+    requireActiveUser,
+    asyncHandler(async (req, res) => {
+      const actor = req.actor!;
+      const claimId = sanitizeIdSegment(req.params.claimId);
+      const lineId = sanitizeIdSegment(req.params.lineId);
+      const attachmentId = sanitizeIdSegment(req.params.attachmentId);
+
+      const record = await deps.repo.getAttachmentRecord(attachmentId);
+      if (!record || record.claimId !== claimId || record.lineId !== lineId) {
+        throw new HttpError(404, 'Receipt attachment not found.');
+      }
+
+      const existingClaim = await deps.repo.getClaimById(claimId);
+      if (existingClaim) {
+        if (!canEditClaim(actor, existingClaim)) {
+          throw new HttpError(403, 'You cannot re-read receipts for this claim.');
+        }
+      } else if (record.uploadedByUserId !== actor.id) {
+        throw new HttpError(403, 'You are not authorized to re-read this receipt.');
+      }
+
+      const file = await deps.storage.downloadFile(record.storagePath);
+      if (!file) {
+        throw new HttpError(404, 'Stored receipt file could not be found.');
+      }
+
+      let categories: string[] | undefined;
+      if (req.body?.categories && Array.isArray(req.body.categories)) {
+        categories = req.body.categories.map(String);
+      }
+      if (!categories) {
+        const allCats = await deps.repo.getCategories();
+        categories = allCats.filter((c) => c.active).map((c) => c.name);
+      }
+
+      let aiData = null;
+      let aiError: string | undefined;
+
+      try {
+        aiData = await parseReceiptBuffer({
+          buffer: file.buffer,
+          mimeType: file.contentType || record.mimeType,
+          categories,
+          client: deps.geminiClient,
+        });
+      } catch (err: unknown) {
+        aiError =
+          (err as Error)?.message ||
+          'Unable to read receipt automatically. You can fill in the expense line manually.';
+      }
+
+      res.json({ aiData, aiError });
+    }),
+  );
+
   // Authenticated receipt file download
   router.get(
     '/files/:attachmentId',

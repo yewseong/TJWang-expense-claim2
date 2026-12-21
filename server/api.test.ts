@@ -1724,16 +1724,14 @@ describe('server API integration', () => {
         },
       },
     };
-    await expect(
-      parseReceiptBufferWithMeta({
-        buffer: pngBuffer,
-        mimeType: 'image/png',
-        client: client500,
-        retryDelayMs: 0,
-      }),
-    ).rejects.toThrow(
-      /Unable to read receipt automatically \(Gemini 500: Upstream model backend unavailable\)\. You can fill in the expense line manually\./,
-    );
+    const err500 = await parseReceiptBufferWithMeta({
+      buffer: pngBuffer,
+      mimeType: 'image/png',
+      client: client500,
+      retryDelayMs: 0,
+    }).catch(e => e);
+    expect(err500.status).toBe(503);
+    expect(err500.message).toBe('The receipt reader is busy right now. Tap Try again in a moment, or fill in the line manually.');
 
     // 4. 401 -> existing "API key authentication failed" message, no fallback call
     const calls401: string[] = [];
@@ -1781,7 +1779,7 @@ describe('server API integration', () => {
       ok: true,
       modelUsed: 'gemini-flash-latest',
     });
-  });
+  }, 30000);
 
   it('enforces role-based user bootstrap scoping, user management safety rules, GET /api/users/:id, history, and signup notifications', async () => {
     const harness = await createTestHarness();

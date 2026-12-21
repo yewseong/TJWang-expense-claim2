@@ -343,6 +343,110 @@ export function ClaimEditorView({
     }
   };
 
+  const handleReRead = async (lineId: string, attachmentId: string) => {
+    if (!attachmentId) return;
+    setFormError('');
+    setScanningLineIds((prev) => ({ ...prev, [lineId]: true }));
+    try {
+      const res = await db.readClaimAttachment({
+        claimId: draftClaimId,
+        lineId,
+        attachmentId,
+        categories: activeCategories.map((c) => c.name),
+      });
+
+      setScanningLineIds((prev) => ({ ...prev, [lineId]: false }));
+
+      if (res.aiError || !res.aiData) {
+        setAiMessages((prev) => ({
+          ...prev,
+          [lineId]: {
+            type: 'error',
+            text:
+              res.aiError ||
+              'Receipt uploaded. Could not extract receipt automatically — please fill in the fields manually.',
+          },
+        }));
+        return;
+      }
+
+      const ai = res.aiData;
+      if (!ai.isReadable) {
+        setAiMessages((prev) => ({
+          ...prev,
+          [lineId]: {
+            type: 'unreadable',
+            text: 'Receipt image appears unreadable or blurry. Please retake a clearer photo or fill in manually.',
+          },
+        }));
+        updateLine(lineId, {
+          aiExtracted: ai,
+          aiConfidence: ai.confidence,
+          aiConfirmed: false,
+        });
+        return;
+      }
+
+      const matchedCat = activeCategories.find(
+        (c) => c.name.toLowerCase() === (ai.suggestedCategory || '').trim().toLowerCase(),
+      );
+      const catId = matchedCat?.id;
+      const mappedGl = catId
+        ? db.getDefaultGLForCategory(
+            snapshot.categoryGlMappings,
+            snapshot.glAccounts,
+            currentUser.companyId,
+            catId,
+          )
+        : undefined;
+
+      setLines((prev) =>
+        prev.map((l) => {
+          if (l.id !== lineId) return l;
+          return {
+            ...l,
+            merchant: ai.merchant || l.merchant,
+            receiptNo: ai.receiptNo || l.receiptNo,
+            receiptDate:
+              ai.receiptDate && /^\d{4}-\d{2}-\d{2}$/.test(ai.receiptDate)
+                ? ai.receiptDate
+                : l.receiptDate,
+            currency: (ai.currency || 'MYR').toUpperCase(),
+            amount: Number.isFinite(ai.totalAmount) ? Number(ai.totalAmount) : l.amount,
+            sstAmount: Number.isFinite(ai.sstAmount) ? Number(ai.sstAmount) : 0,
+            sstRegNo: ai.sstRegistrationNo || '',
+            eInvoiceUuid: ai.eInvoiceUuid || '',
+            description: ai.description || l.description,
+            categoryId: catId && !matchedCat?.isMileage ? catId : l.categoryId,
+            glAccountId: mappedGl && !matchedCat?.isMileage ? mappedGl : l.glAccountId,
+            aiExtracted: ai,
+            aiConfidence: ai.confidence,
+            aiConfirmed: false,
+          };
+        }),
+      );
+
+      setAiMessages((prev) => {
+        const copy = { ...prev };
+        delete copy[lineId];
+        return copy;
+      });
+    } catch (err: unknown) {
+      setScanningLineIds((prev) => ({ ...prev, [lineId]: false }));
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'Failed to read receipt. Please try again.';
+      setAiMessages((prev) => ({
+        ...prev,
+        [lineId]: {
+          type: 'error',
+          text: message,
+        },
+      }));
+    }
+  };
+
   const removeAttachment = (lineId: string, attId: string) => {
     setLines((prev) =>
       prev.map((l) =>
@@ -685,7 +789,7 @@ export function ClaimEditorView({
 
                     {aiMsg && (
                       <div
-                        className={`rounded-[12px] px-4 py-3 text-[14px] ${
+                        className={`rounded-[12px] px-4 py-3 text-[14px] flex items-center justify-between gap-3 ${
                           aiMsg.type === 'success'
                             ? 'bg-success-tint text-success'
                             : aiMsg.type === 'unreadable'
@@ -693,7 +797,17 @@ export function ClaimEditorView({
                               : 'bg-danger-tint text-danger'
                         }`}
                       >
-                        {aiMsg.text}
+                        <span>{aiMsg.text}</span>
+                        {aiMsg.type === 'error' && line.attachments.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={isScanning}
+                            onClick={() => handleReRead(line.id, line.attachments[line.attachments.length - 1].id)}
+                            className="apple-btn-secondary text-[13px] px-3 py-1.5 shrink-0 disabled:opacity-50"
+                          >
+                            {isScanning ? 'Reading receipt…' : 'Try again'}
+                          </button>
+                        )}
                       </div>
                     )}
 
