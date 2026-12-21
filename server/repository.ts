@@ -168,6 +168,7 @@ export interface AuthAdminService {
   createUser(payload: { email: string; displayName: string }): Promise<{ uid: string }>;
   deleteUser(uid: string): Promise<void>;
   getUser(uid: string): Promise<any>;
+  getUserByEmail?(email: string): Promise<{ uid: string }>;
 }
 
 const COLLECTIONS = {
@@ -206,6 +207,33 @@ export class FirestoreRepository implements ClaimsRepository {
   }
 
   async ensureReferenceDataSeeded(): Promise<boolean> {
+    try {
+      const usersSnap = await this.db.collection(COLLECTIONS.users).get();
+      const claimsSnap = await this.db.collection(COLLECTIONS.claims).get();
+      const allClaims = claimsSnap.docs.map((d) => d.data() as Claim);
+      let removedCount = 0;
+      for (const doc of usersSnap.docs) {
+        const u = doc.data() as User;
+        if (u.id && u.id.startsWith('u-local-')) {
+          const hasClaims = allClaims.some(
+            (c) =>
+              c.employeeId === u.id ||
+              c.routeSnapshot?.some((s) => s.assignedUserId === u.id || s.actedByUserId === u.id) ||
+              c.approvalHistory?.some((h) => h.userId === u.id),
+          );
+          if (!hasClaims) {
+            await doc.ref.delete();
+            removedCount++;
+          }
+        }
+      }
+      if (removedCount > 0) {
+        console.log(`[startup] removed ${removedCount} legacy u-local user(s) with no claims`);
+      }
+    } catch (err) {
+      console.warn('[startup] warning cleaning up u-local users:', err);
+    }
+
     const companiesSnap = await this.db.collection(COLLECTIONS.companies).limit(1).get();
     if (!companiesSnap.empty) {
       return false;
@@ -860,6 +888,11 @@ export class FirestoreAuthAdminService implements AuthAdminService {
   async getUser(uid: string): Promise<any> {
     return getAdminAuth().getUser(uid);
   }
+
+  async getUserByEmail(email: string): Promise<{ uid: string }> {
+    const userRecord = await getAdminAuth().getUserByEmail(email);
+    return { uid: userRecord.uid };
+  }
 }
 
 /**
@@ -884,6 +917,25 @@ export class InMemoryRepository implements ClaimsRepository {
   private txChain: Promise<unknown> = Promise.resolve();
 
   async ensureReferenceDataSeeded(): Promise<boolean> {
+    let removedCount = 0;
+    for (const [id, u] of this.users.entries()) {
+      if (id.startsWith('u-local-')) {
+        const hasClaims = Array.from(this.claims.values()).some(
+          (c) =>
+            c.employeeId === id ||
+            c.routeSnapshot?.some((s) => s.assignedUserId === id || s.actedByUserId === id) ||
+            c.approvalHistory?.some((h) => h.userId === id),
+        );
+        if (!hasClaims) {
+          this.users.delete(id);
+          removedCount++;
+        }
+      }
+    }
+    if (removedCount > 0) {
+      console.log(`[startup] removed ${removedCount} legacy u-local user(s) with no claims`);
+    }
+
     if (this.companies.size > 0) return false;
     const refData = createReferenceData();
     const initAuditLog: AuditLogEntry = {
@@ -1270,5 +1322,15 @@ export class FakeAuthAdminService implements AuthAdminService {
 
   async getUser(uid: string): Promise<any> {
     return this.createdUsers.get(uid) || { uid };
+  }
+
+  async getUserByEmail(email: string): Promise<{ uid: string }> {
+    const emailLower = email.trim().toLowerCase();
+    for (const [uid, u] of this.createdUsers.entries()) {
+      if (u.email.toLowerCase() === emailLower) {
+        return { uid };
+      }
+    }
+    throw new Error('User not found');
   }
 }

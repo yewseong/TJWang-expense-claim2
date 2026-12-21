@@ -2170,9 +2170,28 @@ export async function createUserServer(
     throw new HttpError(403, 'Only an Admin can assign the Admin role.');
   }
 
+  let icOrStaffNo = '';
+  if (payload.icOrStaffNo?.trim()) {
+    try {
+      icOrStaffNo = normalizeAndValidateIcNumber(payload.icOrStaffNo);
+    } catch {
+      throw new HttpError(400, 'IC number must be 12 digits (XXXXXX-XX-XXXX).');
+    }
+  }
+
   const allUsers = await repo.getAllUsers();
   if (allUsers.some((u) => u.email.toLowerCase() === email)) {
     throw new HttpError(409, 'An account with this email already exists.');
+  }
+  if (
+    icOrStaffNo &&
+    allUsers.some(
+      (u) =>
+        u.status !== 'REJECTED' &&
+        u.icOrStaffNo === icOrStaffNo,
+    )
+  ) {
+    throw new HttpError(409, 'An account with this IC No. already exists.');
   }
 
   await repo.runTransaction(async (tx) => {
@@ -2183,16 +2202,43 @@ export async function createUserServer(
   });
 
   let uid = '';
-  let warning: string | undefined;
+  let createdNewAuth = false;
   try {
     const authRes = await authAdmin.createUser({ email, displayName: fullName });
     uid = authRes.uid;
+    createdNewAuth = true;
   } catch (err: any) {
     const code = err?.code || err?.status || 'unknown';
     const message = err?.message || String(err);
     console.error('[auth-admin] could not create Firebase login', { email, code, message });
-    uid = `u-local-${Date.now()}`;
-    warning = `User record saved, but Firebase login could not be created: ${message}. Check service account permissions and Identity Toolkit API.`;
+
+    const isEmailAlreadyExists =
+      code === 'auth/email-already-exists' ||
+      message.includes('auth/email-already-exists') ||
+      message.includes('already exists') ||
+      message.includes('EMAIL_EXISTS');
+
+    if (isEmailAlreadyExists && authAdmin.getUserByEmail) {
+      try {
+        const existingAuth = await authAdmin.getUserByEmail(email);
+        uid = existingAuth.uid;
+        const recordExists = allUsers.some((u) => u.id === uid) || (await repo.getUserById(uid));
+        if (recordExists) {
+          throw new HttpError(409, 'An account with this email already exists.');
+        }
+      } catch (lookupErr: any) {
+        if (lookupErr instanceof HttpError) throw lookupErr;
+        throw new HttpError(
+          503,
+          "Could not create the login for this user. Check that the server's service account has Firebase Authentication Admin and Service Usage Consumer in the tjw-expense-claim project, and that the Identity Toolkit API is enabled. Nothing was saved.",
+        );
+      }
+    } else {
+      throw new HttpError(
+        503,
+        "Could not create the login for this user. Check that the server's service account has Firebase Authentication Admin and Service Usage Consumer in the tjw-expense-claim project, and that the Identity Toolkit API is enabled. Nothing was saved.",
+      );
+    }
   }
 
   const now = new Date().toISOString();
@@ -2200,7 +2246,7 @@ export async function createUserServer(
     id: uid,
     email,
     fullName,
-    icOrStaffNo: payload.icOrStaffNo?.trim() || '',
+    icOrStaffNo,
     mobile: payload.mobile?.trim() || '',
     companyId: payload.companyId,
     departmentId: payload.departmentId,
@@ -2244,13 +2290,13 @@ export async function createUserServer(
       });
     });
   } catch (err) {
-    if (!uid.startsWith('u-local-')) {
+    if (createdNewAuth) {
       await authAdmin.deleteUser(uid).catch(() => {});
     }
     throw err;
   }
 
-  return warning ? { user: newUser, warning } : { user: newUser };
+  return { user: newUser };
 }
 
 export async function getRemovalPreviewServer(

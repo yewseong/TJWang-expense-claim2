@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import * as db from '../services/db';
 import { formatDateTimeDMY } from '../domain/formatters';
+import { IcNumberInput } from './IcNumberInput';
 import {
   canManageUsers,
   canViewTeam,
@@ -113,6 +114,7 @@ export function UserManagementView({
   const [teamStatusFilter, setTeamStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DEACTIVATED'>('ACTIVE');
 
   const [notice, setNotice] = useState('');
+  const [warningMsg, setWarningMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
   // Selected user drawer state
@@ -157,6 +159,8 @@ export function UserManagementView({
     if (busy) return;
     setBusy(true);
     setAddModalError('');
+    setNotice('');
+    setWarningMsg('');
     try {
       const res = await db.adminCreateUser({
         email: addEmail,
@@ -172,7 +176,8 @@ export function UserManagementView({
       });
       setShowAddModal(false);
       await onDataChanged();
-      setNotice(`Successfully created user account for ${addFullName}.${res.warning ? ` Warning: ${res.warning}` : ''}`);
+      setNotice(`Successfully created user account for ${addFullName}.`);
+      if (res.warning) setWarningMsg(res.warning);
     } catch (err: unknown) {
       setAddModalError((err as Error)?.message || 'Unable to create user.');
     } finally {
@@ -183,10 +188,13 @@ export function UserManagementView({
   const handleRestoreUser = async (user: User) => {
     if (busy) return;
     setBusy(true);
+    setNotice('');
+    setWarningMsg('');
     try {
-      await db.adminRestoreUser(user.id);
+      const res = await db.adminRestoreUser(user.id);
       await onDataChanged();
       setNotice(`Restored user account for ${user.fullName}.`);
+      if (res.warning) setWarningMsg(res.warning);
     } catch (err: unknown) {
       setNotice((err as Error)?.message || 'Unable to restore user.');
     } finally {
@@ -227,12 +235,15 @@ export function UserManagementView({
     if (!drawerUser || busy) return;
     setBusy(true);
     setRemoveError('');
+    setNotice('');
+    setWarningMsg('');
     try {
-      await db.adminDeleteUser(drawerUser.id);
+      const res = await db.adminDeleteUser(drawerUser.id);
       setShowRemoveModal(false);
       closeDrawer();
       await onDataChanged();
       setNotice(`Successfully removed user ${drawerUser.fullName}.`);
+      if (res.warning) setWarningMsg(res.warning);
     } catch (err: unknown) {
       setRemoveError((err as Error)?.message || 'Unable to remove user.');
     } finally {
@@ -433,6 +444,8 @@ export function UserManagementView({
     if (!drawerUser || busy) return;
     setBusy(true);
     setDrawerError('');
+    setNotice('');
+    setWarningMsg('');
     try {
       const roles = draftRoles.length > 0 ? draftRoles : (['EMPLOYEE'] as Role[]);
       const res = await db.adminUpdateUser(drawerUser.id, {
@@ -445,7 +458,8 @@ export function UserManagementView({
       setFreshUser(res.user);
       await onDataChanged();
       await refreshSelectedHistory(drawerUser.id);
-      setNotice(`Saved changes for ${res.user.fullName}.${res.warning ? ` Warning: ${res.warning}` : ''}`);
+      setNotice(`Saved changes for ${res.user.fullName}.`);
+      if (res.warning) setWarningMsg(res.warning);
       closeDrawer();
     } catch (err: unknown) {
       setDrawerError((err as Error)?.message || 'Unable to save user changes.');
@@ -458,6 +472,8 @@ export function UserManagementView({
     if (!drawerUser || busy) return;
     setBusy(true);
     setDrawerError('');
+    setNotice('');
+    setWarningMsg('');
     try {
       const roles = draftRoles.length > 0 ? draftRoles : (['EMPLOYEE'] as Role[]);
       const res = await db.adminApproveOrRejectSignup(drawerUser.id, approve, {
@@ -469,10 +485,11 @@ export function UserManagementView({
       setFreshUser(res.user);
       await onDataChanged();
       setNotice(
-        (approve
+        approve
           ? `Approved ${res.user.fullName}. They can now log in.`
-          : `Rejected registration for ${res.user.fullName}.`) + (res.warning ? ` Warning: ${res.warning}` : ''),
+          : `Rejected registration for ${res.user.fullName}.`,
       );
+      if (res.warning) setWarningMsg(res.warning);
       closeDrawer();
     } catch (err: unknown) {
       setDrawerError((err as Error)?.message || 'Unable to process sign-up.');
@@ -554,8 +571,28 @@ export function UserManagementView({
       </div>
 
       {notice && (
-        <div className="rounded-[18px] bg-info-tint px-5 py-4 text-[14px] text-accent">
+        <div className="rounded-[18px] bg-success-tint px-5 py-4 text-[14px] text-success">
           {notice}
+        </div>
+      )}
+
+      {warningMsg && (
+        <div className="rounded-[18px] bg-warning-tint px-5 py-4 text-[13px] text-label space-y-2">
+          <div className="flex items-center justify-between">
+            <span>Saved, but the user's login could not be updated. Ask the administrator to check Google Cloud permissions.</span>
+            <button
+              type="button"
+              onClick={() => setWarningExpanded(!warningExpanded)}
+              className="text-[13px] font-medium text-accent hover:underline shrink-0 ml-3"
+            >
+              {warningExpanded ? 'Hide details' : 'Details'}
+            </button>
+          </div>
+          {warningExpanded && (
+            <div className="pt-2 border-t border-warning/20 font-mono text-[12px] text-label-secondary whitespace-pre-wrap">
+              {warningMsg}
+            </div>
+          )}
         </div>
       )}
 
@@ -1439,12 +1476,11 @@ export function UserManagementView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[13px] font-medium text-label mb-1">IC or Staff No</label>
-                  <input
-                    type="text"
+                  <label className="block text-[13px] font-medium text-label mb-1">IC number</label>
+                  <IcNumberInput
                     value={addIcOrStaffNo}
-                    onChange={(e) => setAddIcOrStaffNo(e.target.value)}
-                    className="apple-input w-full"
+                    onChange={setAddIcOrStaffNo}
+                    placeholder="e.g. 900101-14-5678"
                   />
                 </div>
                 <div>

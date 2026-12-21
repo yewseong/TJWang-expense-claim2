@@ -29,6 +29,7 @@ import {
   FakeAuthAdminService,
   InMemoryRepository,
   InMemoryStorageService,
+  makeServerUid,
 } from './repository';
 
 interface TestHarness {
@@ -2099,6 +2100,170 @@ describe('server API integration', () => {
       { token: 'tok-u-hod-audit' },
     );
     expect(hodHistoryDenied.status).toBe(403);
+  });
+
+  it('handles auth admin service errors gracefully on user management actions', async () => {
+    const harness = await createTestHarness();
+    const admin = seedUser(harness, { id: 'u-admin-err', token: 'tok-adm-err', roles: ['ADMIN'] });
+    const signupUser = seedUser(harness, {
+      id: 'u-signup-test',
+      token: 'tok-signup-test',
+      roles: ['EMPLOYEE'],
+      status: 'PENDING_APPROVAL',
+      email: 'signup@wanggroup.my',
+    });
+
+    harness.repo.claims.set('clm-test', {
+      id: 'clm-test',
+      claimNo: 'CLM-2026-0001',
+      employeeId: 'u-signup-test',
+      companyId: 'comp-iwc',
+      departmentId: 'dept-iwc-audit',
+      title: 'Test Claim',
+      claimMonth: '2026-11',
+      status: 'DRAFT',
+      lines: [],
+      totalAmount: 100,
+      approvedTotal: 100,
+      totalSst: 0,
+      routeSnapshot: [],
+      approvalHistory: [],
+      thresholdSnapshot: null,
+      submittedAt: null,
+      lastActionAt: '2026-11-01T00:00:00.000Z',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+
+    // Make setUserDisabled throw
+    harness.authAdmin.setUserDisabled = async () => {
+      throw new Error('Fake disabled error');
+    };
+
+    // 1. approve sign-up with setUserDisabled throwing -> 200, ACTIVE, roles saved, warning present
+    const approveRes = await apiJson<{ user: User; warning?: string }>(
+      harness.baseUrl,
+      '/api/admin/signups/u-signup-test',
+      {
+        method: 'POST',
+        token: 'tok-adm-err',
+        body: {
+          approve: true,
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-audit',
+          roles: ['EMPLOYEE'],
+        },
+      },
+    );
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.data.user.status).toBe('ACTIVE');
+    expect(approveRes.data.warning).toBeDefined();
+
+    // 2. update, remove, restore with setUserDisabled throwing -> 200 + warning
+    const updateRes = await apiJson<{ user: User; warning?: string }>(
+      harness.baseUrl,
+      '/api/admin/users/u-signup-test',
+      {
+        method: 'PATCH',
+        token: 'tok-adm-err',
+        body: {
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-audit',
+          roles: ['EMPLOYEE'],
+          status: 'DEACTIVATED',
+        },
+      },
+    );
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.data.warning).toBeDefined();
+
+    const restoreRes = await apiJson<{ user: User; warning?: string }>(
+      harness.baseUrl,
+      '/api/users/u-signup-test/restore',
+      {
+        method: 'POST',
+        token: 'tok-adm-err',
+      },
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.data.warning).toBeDefined();
+
+    const removeRes = await apiJson<{ success: boolean; mode: string; warning?: string }>(
+      harness.baseUrl,
+      '/api/users/u-signup-test',
+      {
+        method: 'DELETE',
+        token: 'tok-adm-err',
+      },
+    );
+    expect(removeRes.status).toBe(200);
+    expect(removeRes.data.warning).toBeDefined();
+
+    // 3. create user with createUser throwing -> 503 and no user saved
+    harness.authAdmin.createUser = async () => {
+      throw new Error('Fake create user error');
+    };
+    const createErrRes = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/users',
+      {
+        method: 'POST',
+        token: 'tok-adm-err',
+        body: {
+          email: 'newfail@wanggroup.my',
+          fullName: 'New Fail',
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-audit',
+          roles: ['EMPLOYEE'],
+        },
+      },
+    );
+    expect(createErrRes.status).toBe(503);
+    expect(harness.repo.users.has('u-newfail@wanggroup.my')).toBe(false);
+
+    // 4. create user with IC "abc" -> 400; "900101145678" -> saved as "900101-14-5678"
+    harness.authAdmin.createUser = async (payload) => {
+      const uid = makeServerUid('usr');
+      harness.authAdmin.createdUsers.set(uid, { email: payload.email, displayName: payload.displayName });
+      return { uid };
+    };
+
+    const createBadIcRes = await apiJson<{ error: string }>(
+      harness.baseUrl,
+      '/api/users',
+      {
+        method: 'POST',
+        token: 'tok-adm-err',
+        body: {
+          email: 'badic@wanggroup.my',
+          fullName: 'Bad IC',
+          icOrStaffNo: 'abc',
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-audit',
+          roles: ['EMPLOYEE'],
+        },
+      },
+    );
+    expect(createBadIcRes.status).toBe(400);
+
+    const createGoodIcRes = await apiJson<{ user: User }>(
+      harness.baseUrl,
+      '/api/users',
+      {
+        method: 'POST',
+        token: 'tok-adm-err',
+        body: {
+          email: 'goodic@wanggroup.my',
+          fullName: 'Good IC',
+          icOrStaffNo: '900101145678',
+          companyId: 'comp-iwc',
+          departmentId: 'dept-iwc-audit',
+          roles: ['EMPLOYEE'],
+        },
+      },
+    );
+    expect(createGoodIcRes.status).toBe(201);
+    expect(createGoodIcRes.data.user.icOrStaffNo).toBe('900101-14-5678');
   });
 });
 
